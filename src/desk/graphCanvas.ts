@@ -1,6 +1,7 @@
 import { plural, t } from "../i18n";
+import { GRAPH_DIRECTIONS } from "../settingsData";
 import { cardShape, nameMeasure, svg } from "./cardRender";
-import { floatingDock, HoverDelay, placeInside, prefersReducedMotion, putIcon, zoomControls, type MenuChoice } from "./dom";
+import { DIRECTION_ICONS, floatingDock, HoverDelay, placeInside, prefersReducedMotion, putIcon, zoomControls, type MenuChoice } from "./dom";
 import type { Direction, FileGraphLayout, GraphCard, Point } from "./fileGraph";
 import { beginMotion, runMotion, type Motion } from "./graphMotion";
 import { GraphInput } from "./graphInput";
@@ -14,15 +15,6 @@ const BUTTON_STEP = 1.2;
 const GLIDE_MS = 400;
 const GLIDE_REACH = 2.5;
 
-export const DIRECTIONS: readonly Direction[] = ["TB", "BT", "LR", "RL"];
-
-/** The line the oldest generation stands on, and the way the others run from it. */
-export const DIRECTION_ICONS: Record<Direction, string> = {
-  TB: "arrow-down-from-line",
-  BT: "arrow-up-from-line",
-  LR: "arrow-right-from-line",
-  RL: "arrow-left-from-line",
-};
 
 /** Where the view looks: the graph point at the centre of the canvas, and the scale. */
 export interface GraphView {
@@ -300,7 +292,7 @@ export class GraphCanvas {
 
   private openDirections(button: HTMLElement): void {
     this.options.menu?.(
-      DIRECTIONS.map((direction) => ({
+      GRAPH_DIRECTIONS.map((direction) => ({
         title: t(`graphDirection.${direction}`),
         icon: DIRECTION_ICONS[direction],
         checked: direction === this.direction,

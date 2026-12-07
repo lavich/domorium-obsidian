@@ -28,6 +28,9 @@ let host: {
   changed: ReturnType<typeof vi.fn<() => void>>;
   setIcon: ReturnType<typeof vi.fn<(element: HTMLElement, icon: string) => void>>;
   coarsePointer: ReturnType<typeof vi.fn<() => boolean>>;
+  graphDirection: () => "TB" | "LR";
+  menu: ReturnType<typeof vi.fn<FileViewsHost["menu"]>>;
+  directionChosen: ReturnType<typeof vi.fn<FileViewsHost["directionChosen"]>>;
 };
 
 beforeAll(() => {
@@ -75,6 +78,9 @@ beforeEach(() => {
       element.setAttribute("data-icon", icon);
     }),
     coarsePointer: vi.fn(() => false),
+    graphDirection: () => "TB",
+    menu: vi.fn(),
+    directionChosen: vi.fn(),
   };
 });
 
@@ -488,7 +494,8 @@ describe("what a click in a view asks of the tab", () => {
     const label = () => parent.querySelector(".gedcom-fg-direction")?.getAttribute("aria-label");
     const across = () => {
       const direction = { value: "LR" as "TB" | "LR" };
-      return Object.assign(host, { graphDirection: () => direction.value }), direction;
+      host.graphDirection = () => direction.value;
+      return direction;
     };
 
     it("shows the graph first in the direction the host answers", () => {

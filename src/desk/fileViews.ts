@@ -27,9 +27,9 @@ export interface FileViewsHost {
   setIcon(element: HTMLElement, icon: string): void;
   coarsePointer(): boolean;
   /** The direction every graph runs in, read whenever the graph is shown. */
-  graphDirection?(): Direction;
-  menu?(choices: MenuChoice[], at: HTMLElement): void;
-  directionChosen?(direction: Direction): void;
+  graphDirection(): Direction;
+  menu(choices: MenuChoice[], at: HTMLElement): void;
+  directionChosen(direction: Direction): void;
 }
 
 /** What a view is shown with: the tab's own memory over what the boards last reported. */
@@ -185,7 +185,7 @@ export class FileViews {
 
   private showGraph(index: GenealogyIndex, saved: GraphState | undefined, around: string | undefined): void {
     const board = (this.graph ??= this.makeGraph());
-    const direction = this.host.graphDirection?.() ?? "TB";
+    const direction = this.host.graphDirection();
     const { view, direction: savedIn, ...scope } = openingMemory("graph", saved, index, around);
     const kept = this.kept.graph;
     const keptView = kept?.view && (kept.direction ?? "TB") === direction ? kept.view : undefined;
@@ -271,8 +271,8 @@ export class FileViews {
         this.host.changed();
       },
       setIcon: (element, icon) => this.host.setIcon(element, icon),
-      menu: (choices, at) => this.host.menu?.(choices, at),
-      directionChosen: (direction) => this.host.directionChosen?.(direction),
+      menu: (choices, at) => this.host.menu(choices, at),
+      directionChosen: (direction) => this.host.directionChosen(direction),
     });
   }
 

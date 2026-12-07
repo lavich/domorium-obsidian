@@ -1,12 +1,14 @@
 import type { Range } from "@domorium/language-service";
 
 import type { ViewKind } from "../src/desk/deskState";
+import type { Direction } from "../src/desk/fileGraph";
 import { FileViews, memoryToShow, type ViewMemory } from "../src/desk/fileViews";
 import { listSelection } from "../src/desk/listRows";
 import { setLanguage } from "../src/i18n";
 import { CURIE, curieWithEvents, curieWithPlan, indexOf } from "../src/testing/curie";
 import { installObsidianDom } from "../src/testing/obsidianDom";
 import { stubSetIcon } from "./icons";
+import { stubMenu } from "./menu";
 
 type Mode = ViewKind | "source";
 
@@ -23,6 +25,7 @@ export interface TabOptions {
   events?: boolean;
   /** The demo file with a record of its own, `@P1@ _PLAN`. */
   plan?: boolean;
+  direction?: Direction;
 }
 
 export interface TabCalls {
@@ -57,6 +60,7 @@ let mode: Mode = "source";
 let around: string | undefined;
 let selected: string | null = null;
 let touch = false;
+let direction: Direction = "TB";
 
 function hand(xref: string | null, reveal: boolean, fromCard = false): void {
   const person = xref !== null && index.person(xref) ? xref : null;
@@ -123,6 +127,7 @@ function mount(options: TabOptions): void {
   memory = options.memory ?? {};
   around = options.around;
   selected = null;
+  direction = options.direction ?? "TB";
   mode = options.mode ?? "source";
   markActive();
   const parent = element("views");
@@ -144,6 +149,12 @@ function mount(options: TabOptions): void {
     },
     setIcon: stubSetIcon,
     coarsePointer: () => touch,
+    graphDirection: () => direction,
+    menu: stubMenu,
+    directionChosen: (chosen) => {
+      direction = chosen;
+      views?.setDirection(chosen);
+    },
   });
   window.tab.views = views;
   draw();

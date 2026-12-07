@@ -26,7 +26,7 @@ import {
   debounce,
   HoverPopover,
   Keymap,
-  type Menu,
+  Menu,
   normalizePath,
   Notice,
   Platform,
@@ -50,7 +50,7 @@ import { hoverDelay, previewGesture } from "./editor/previewGesture";
 import { carryCursor } from "./editor/reload";
 import { recordEntries, type GedcomRecord } from "./editor/records";
 import { plural, t } from "./i18n";
-import { DESK_MODES, type GedcomSettings } from "./settingsData";
+import { DESK_MODES, type GedcomSettings, type GraphDirection } from "./settingsData";
 import {
   offsetFromPosition,
   parseEphemeralState,
@@ -133,6 +133,7 @@ export interface GedcomViewHost {
   cardWanted(view: GedcomView, origin: Origin): void;
   lastMode(): DeskMode;
   modeChosen(mode: DeskMode): void;
+  directionChosen(direction: GraphDirection): void;
 }
 
 export class GedcomView extends TextFileView implements CardTab {
@@ -178,6 +179,16 @@ export class GedcomView extends TextFileView implements CardTab {
       },
       setIcon: (element, icon) => setIcon(element, icon),
       coarsePointer: () => Platform.isMobile || window.matchMedia("(pointer: coarse)").matches,
+      graphDirection: () => this.settings.graphDirection,
+      menu: (choices, at) => {
+        const menu = new Menu();
+        for (const { title, icon, checked, run } of choices) {
+          menu.addItem((item) => item.setTitle(title).setIcon(icon).setChecked(checked).onClick(run));
+        }
+        const box = at.getBoundingClientRect();
+        menu.showAtPosition({ x: box.left, y: box.bottom }, at.ownerDocument);
+      },
+      directionChosen: (direction) => this.host.directionChosen(direction),
     });
     this.popovers = new PreviewPopovers({
       open: (target) => new HoverPopover(this.leaf, target),
@@ -348,10 +359,17 @@ export class GedcomView extends TextFileView implements CardTab {
 
   applySettings(settings: GedcomSettings): void {
     const before = this.modes.shown;
+    const previous = this.settings;
     const interfaceChanged =
-      settings.genealogyInterface !== this.settings.genealogyInterface;
+      settings.genealogyInterface !== previous.genealogyInterface;
     this.settings = settings;
-    this.refresh();
+    // A new editor state drops the undo history, so a turn of the graph alone leaves the editor be.
+    if (!onlyGraphDirectionChanged(previous, settings)) {
+      this.refresh();
+    }
+    if (settings.graphDirection !== previous.graphDirection) {
+      this.views.setDirection(settings.graphDirection);
+    }
     if (interfaceChanged) {
       if (this.modes.interfaceChanged(settings.genealogyInterface).selectionCleared) {
         this.clearViewSelections();
@@ -1030,4 +1048,9 @@ export class GedcomView extends TextFileView implements CardTab {
       new Notice(t("notice.unsafeFileLink"));
     }
   }
+}
+
+function onlyGraphDirectionChanged(before: GedcomSettings, after: GedcomSettings): boolean {
+  const changed = (Object.keys(after) as (keyof GedcomSettings)[]).filter((key) => before[key] !== after[key]);
+  return changed.length > 0 && changed.every((key) => key === "graphDirection");
 }

@@ -4,8 +4,8 @@ import { fileGraphOf, type Direction } from "./fileGraph";
 import type { FileTimeline } from "./fileTimeline";
 import { paintStyle } from "./surnameHue";
 import type { MenuChoice } from "./dom";
+import { GRAPH_DIRECTIONS } from "../settingsData";
 import {
-  DIRECTIONS,
   GraphCanvas,
   ZOOM,
   type CanvasScene,
@@ -28,7 +28,7 @@ export interface GraphSettings {
   scope: BranchScope;
   around?: string;
   view?: GraphView;
-  direction?: Direction;
+  direction: Direction;
 }
 
 export interface FileGraphHost {
@@ -37,8 +37,8 @@ export interface FileGraphHost {
   /** `view` is absent until the canvas has had a size. */
   stateChanged(settings: { scope: BranchScope; view?: GraphView; direction: Direction }): void;
   setIcon(element: HTMLElement, icon: string): void;
-  menu?(choices: MenuChoice[], at: HTMLElement): void;
-  directionChosen?(direction: Direction): void;
+  menu(choices: MenuChoice[], at: HTMLElement): void;
+  directionChosen(direction: Direction): void;
   /** The picture the person's page shows, where it can be shown. */
 }
 
@@ -52,7 +52,7 @@ export function readGraphState(state: unknown): GraphState {
     ...(view && finite(view.x) && finite(view.y) && finite(view.k)
       ? { view: { x: view.x, y: view.y, k: Math.min(ZOOM.max, Math.max(ZOOM.min, view.k)) } }
       : {}),
-    ...(DIRECTIONS.includes(raw.direction as Direction) ? { direction: raw.direction as Direction } : {}),
+    ...(GRAPH_DIRECTIONS.includes(raw.direction as Direction) ? { direction: raw.direction as Direction } : {}),
   };
 }
 
@@ -83,15 +83,15 @@ export class FileGraphBoard {
       viewChanged: (view) => this.host.stateChanged({ scope: scopeOf(this.scope), view, direction: this.direction }),
     }, {
       setIcon: (element, icon) => this.host.setIcon(element, icon),
-      menu: (choices, at) => this.host.menu?.(choices, at),
-      directionChosen: (direction) => this.host.directionChosen?.(direction),
+      menu: (choices, at) => this.host.menu(choices, at),
+      directionChosen: (direction) => this.host.directionChosen(direction),
     });
     this.find = searchOver(this.canvas, (element, icon) => this.host.setIcon(element, icon));
   }
 
   show(model: FileTimeline, settings: GraphSettings): void {
     const scope = scopeOf(settings.scope);
-    const direction = settings.direction ?? "TB";
+    const { direction } = settings;
     const first = this.model === null;
     const scoped = !sameBranch(scope, this.scope);
     const turned = direction !== this.direction;

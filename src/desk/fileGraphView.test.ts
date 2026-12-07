@@ -56,7 +56,7 @@ function board(
   size: { width: number; height: number } | null = WIDE,
 ): FileGraphBoard {
   const drawn = new FileGraphBoard(container, host satisfies FileGraphHost);
-  drawn.show(model, { scope: WHOLE, ...settings });
+  drawn.show(model, { scope: WHOLE, direction: "TB", ...settings });
   if (size) {
     drawn.resized(size);
   }
@@ -378,7 +378,7 @@ describe("the view", () => {
     drawn.zoomAt(1.5, 100, 100);
     drawn.panBy(40, -30);
     const before = drawn.view();
-    drawn.show(fileTimelineOf(curieIndex()), { scope: WHOLE, around: "@I17@" });
+    drawn.show(fileTimelineOf(curieIndex()), { direction: "TB", scope: WHOLE, around: "@I17@" });
 
     expect(drawn.view()).toEqual(before);
   });
@@ -1014,7 +1014,7 @@ describe("the selected card", () => {
 
     expect(host.stateChanged).not.toHaveBeenCalled();
     expect(selected()).toEqual([]);
-    drawn.show(model, { scope: WHOLE });
+    drawn.show(model, { direction: "TB", scope: WHOLE });
     expect(selected()).toEqual(["@I2@"]);
   });
 
@@ -1063,11 +1063,11 @@ describe("the selected card", () => {
   it("is on the card after a new reading of the file, and nowhere where the person is gone from it", () => {
     const drawn = board();
     drawn.select("@I2@", true);
-    drawn.show(fileTimelineOf(curieIndex()), { scope: WHOLE });
+    drawn.show(fileTimelineOf(curieIndex()), { direction: "TB", scope: WHOLE });
     expect(selected()).toEqual(["@I2@"]);
 
     const small = fileTimelineOf(indexOf("0 HEAD\n0 @I1@ INDI\n1 NAME Marie /Curie/\n0 TRLR\n"));
-    expect(() => drawn.show(small, { scope: WHOLE })).not.toThrow();
+    expect(() => drawn.show(small, { direction: "TB", scope: WHOLE })).not.toThrow();
     expect(selected()).toEqual([]);
   });
 
@@ -1078,9 +1078,9 @@ describe("the selected card", () => {
     expect(fileGraphOf(model, narrow).card.has("@I2@")).toBe(false);
     drawn.select("@I2@", true);
 
-    drawn.show(model, { scope: narrow });
+    drawn.show(model, { direction: "TB", scope: narrow });
     expect(selected()).toEqual([]);
-    drawn.show(model, { scope: WHOLE });
+    drawn.show(model, { direction: "TB", scope: WHOLE });
     expect(selected()).toEqual(["@I2@"]);
   });
 

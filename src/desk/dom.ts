@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import type { GraphDirection } from "../settingsData";
 
 /** How long the pointer rests on a person before their family is lit, so a sweep across cards does not flicker. */
 export const HOVER_DELAY = 130;
@@ -74,6 +75,14 @@ const SIGNS: Record<string, string> = {
   "arrow-up-from-line": "↑",
   "arrow-right-from-line": "→",
   "arrow-left-from-line": "←",
+};
+
+/** The line the oldest generation stands on, and the way the others run from it. */
+export const DIRECTION_ICONS: Record<GraphDirection, string> = {
+  TB: "arrow-down-from-line",
+  BT: "arrow-up-from-line",
+  LR: "arrow-right-from-line",
+  RL: "arrow-left-from-line",
 };
 
 export type TipPlace = "top" | "bottom" | "left" | "right";
