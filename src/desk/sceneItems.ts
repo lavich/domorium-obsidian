@@ -1,4 +1,4 @@
-import { CARD, type GraphCard, type GraphNode } from "./fileGraph";
+import type { GraphCard, GraphNode } from "./fileGraph";
 import { least, most } from "./fileTimeline";
 import { polyline, nodeShape, svg } from "./cardRender";
 import type { CanvasCard, CanvasScene } from "./graphCanvas";
@@ -37,7 +37,7 @@ export function buildItems(
       id: card.id,
       left: card.x,
       top: card.y,
-      right: card.x + CARD.width,
+      right: card.x + card.width,
       bottom: card.y + card.height,
       make: (far) => makeCard({ placed: card, shown }, far),
     });

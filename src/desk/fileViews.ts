@@ -3,6 +3,8 @@ import type { Range } from "@domorium/language-service";
 import type { GenealogyIndex } from "../genealogy";
 import { openingMemory, type ViewKind } from "./deskState";
 import { fileTimelineOf } from "./fileTimeline";
+import type { MenuChoice } from "./dom";
+import type { Direction } from "./fileGraph";
 import { FileGraphBoard, type GraphState } from "./fileGraphView";
 import { FileTimelineBoard, type TimelineState } from "./fileTimelineView";
 import { ListBoard } from "./fileList";
@@ -24,6 +26,10 @@ export interface FileViewsHost {
   changed(): void;
   setIcon(element: HTMLElement, icon: string): void;
   coarsePointer(): boolean;
+  /** The direction every graph runs in, read whenever the graph is shown. */
+  graphDirection(): Direction;
+  menu(choices: MenuChoice[], at: HTMLElement): void;
+  directionChosen(direction: Direction): void;
 }
 
 /** What a view is shown with: the tab's own memory over what the boards last reported. */
@@ -110,6 +116,13 @@ export class FileViews {
     }
   }
 
+  /** Turns the graph on show at once; a graph in another mode is shown in the new direction when it next is. */
+  setDirection(direction: Direction): void {
+    if (this.shownKind === "graph") {
+      this.graph?.setDirection(direction, this.displayed());
+    }
+  }
+
   canBranchSelected(): boolean {
     return this.timeline?.canBranch() ?? false;
   }
@@ -172,15 +185,19 @@ export class FileViews {
 
   private showGraph(index: GenealogyIndex, saved: GraphState | undefined, around: string | undefined): void {
     const board = (this.graph ??= this.makeGraph());
-    const { view, ...scope } = openingMemory("graph", saved, index, around);
+    const direction = this.host.graphDirection();
+    const { view, direction: savedIn, ...scope } = openingMemory("graph", saved, index, around);
     const kept = this.kept.graph;
+    const keptView = kept?.view && (kept.direction ?? "TB") === direction ? kept.view : undefined;
+    const savedView = view && (savedIn ?? "TB") === direction ? view : undefined;
+    const held = keptView ?? savedView;
+    this.kept.graph = { ...scope, ...(held ? { view: held, direction } : {}) };
     board.show(fileTimelineOf(index), {
       scope,
       ...(around === undefined ? {} : { around }),
-      ...(kept?.view ?? view ? { view: kept?.view ?? view } : {}),
+      ...(held ? { view: held } : {}),
+      direction,
     });
-    const held = kept?.view ?? view;
-    this.kept.graph = { ...scope, ...(held ? { view: held } : {}) };
   }
 
   private showTimeline(
@@ -247,12 +264,15 @@ export class FileViews {
   private makeGraph(): FileGraphBoard {
     return new FileGraphBoard(this.rootOf("graph"), {
       select: (xref) => this.host.select(xref),
-      stateChanged: ({ scope, view }) => {
-        const held = view ?? this.kept.graph?.view;
-        this.kept.graph = { ...scope, ...(held ? { view: held } : {}) };
+      stateChanged: ({ scope, view, direction }) => {
+        const kept = this.kept.graph;
+        const held = view ? { view, direction } : kept?.view ? { view: kept.view, ...(kept.direction ? { direction: kept.direction } : {}) } : {};
+        this.kept.graph = { ...scope, ...held };
         this.host.changed();
       },
       setIcon: (element, icon) => this.host.setIcon(element, icon),
+      menu: (choices, at) => this.host.menu(choices, at),
+      directionChosen: (direction) => this.host.directionChosen(direction),
     });
   }
 

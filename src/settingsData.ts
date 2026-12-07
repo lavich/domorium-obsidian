@@ -6,6 +6,10 @@ export const DESK_MODES = ["graph", "timeline", "list", "source"] as const;
 
 export type DeskMode = (typeof DESK_MODES)[number];
 
+export const GRAPH_DIRECTIONS = ["TB", "BT", "LR", "RL"] as const;
+
+export type GraphDirection = (typeof GRAPH_DIRECTIONS)[number];
+
 export interface GedcomSettings {
   diagnostics: boolean;
   indentationHints: boolean;
@@ -15,6 +19,7 @@ export interface GedcomSettings {
   lastMode: DeskMode;
   genealogyInterface: boolean;
   openPanelsOnSelect: boolean;
+  graphDirection: GraphDirection;
 }
 
 export const DEFAULT_SETTINGS: GedcomSettings = {
@@ -30,6 +35,7 @@ export const DEFAULT_SETTINGS: GedcomSettings = {
   lastMode: "graph",
   genealogyInterface: true,
   openPanelsOnSelect: true,
+  graphDirection: "TB",
 };
 
 function isDeskMode(value: unknown): value is DeskMode {
@@ -41,6 +47,10 @@ export function readDeskMode(value: unknown): DeskMode | undefined {
     return "graph";
   }
   return isDeskMode(value) ? value : undefined;
+}
+
+function isGraphDirection(value: unknown): value is GraphDirection {
+  return GRAPH_DIRECTIONS.includes(value as GraphDirection);
 }
 
 function isRecordPreviewTrigger(value: unknown): value is RecordPreviewTrigger {
@@ -93,5 +103,20 @@ export function parseSettings(data: unknown): GedcomSettings {
       typeof settings.openPanelsOnSelect === "boolean"
         ? settings.openPanelsOnSelect
         : DEFAULT_SETTINGS.openPanelsOnSelect,
+    graphDirection: isGraphDirection(settings.graphDirection)
+      ? settings.graphDirection
+      : DEFAULT_SETTINGS.graphDirection,
   };
+}
+
+/**
+ * Whether a change of settings asks for a new editor state, which drops the undo
+ * history. A view's copy of `lastMode` lags the plugin's, which a mode chosen in
+ * any tab moves without telling the views, so it never counts.
+ */
+export function refreshesEditor(before: GedcomSettings, after: GedcomSettings): boolean {
+  const changed = (Object.keys(after) as (keyof GedcomSettings)[]).filter(
+    (key) => key !== "lastMode" && before[key] !== after[key],
+  );
+  return !changed.includes("graphDirection") || changed.some((key) => key !== "graphDirection");
 }

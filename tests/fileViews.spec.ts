@@ -92,6 +92,42 @@ for (const viewport of [
       expect(await transform(page)).toBe(before);
     });
 
+    test("opens a graph turned while its tab was in Timeline mode with every card in view", async ({ page }) => {
+      await mountTab(page, { mode: "graph" });
+      await page.locator(".gedcom-fg-zoom-in").click();
+      await page.locator(".gedcom-fg-zoom-in").click();
+      await page.click("#show-timeline");
+      await page.evaluate(() => window.tab.turn("LR"));
+      await page.click("#show-graph");
+
+      await expect(page.locator(".gedcom-fg-direction")).toHaveAttribute("aria-label", "Direction: Left to right");
+      await expect(page.locator(".gedcom-fg-person")).toHaveCount(17);
+      if (viewport.width > 1000) {
+        for (const xref of ["@I9@", "@I13@", "@I17@"]) {
+          await expect(person(page, xref)).toBeInViewport();
+        }
+      }
+    });
+
+    test("fits a graph turned while its tab was hidden to the size the tab has when it comes back", async ({ page }) => {
+      test.skip(viewport.width < 1000, "a phone has no narrower size to come back at");
+      await mountTab(page, { mode: "graph" });
+      await page.locator(".gedcom-fg-zoom-in").click();
+      await page.evaluate(() => {
+        window.tab.setHidden(true);
+        window.tab.turn("LR");
+      });
+      await page.setViewportSize({ width: 700, height: viewport.height });
+      await page.evaluate(() => {
+        window.tab.setHidden(false);
+        window.tab.resized();
+      });
+
+      for (const xref of ["@I9@", "@I11@", "@I13@", "@I17@"]) {
+        await expect(person(page, xref)).toBeInViewport();
+      }
+    });
+
     test("keeps the timeline's scroll through the source and back, its years in line with the bars", async ({
       page,
     }) => {

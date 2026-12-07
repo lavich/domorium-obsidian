@@ -55,6 +55,7 @@ function host(overrides: Partial<CommandHost> = {}) {
       copy,
       chooseRecord: vi.fn(),
       askForName: vi.fn(),
+      directionChosen: vi.fn(),
       ...overrides,
     } satisfies CommandHost,
   };
@@ -230,6 +231,36 @@ describe("the branch of the selected person", () => {
     expect(branch.icon).toBe("git-branch");
     expect(branch.hotkeys).toBeUndefined();
     expect(t(branch.name)).toBe("Branch of the selected person");
+  });
+});
+
+describe("the direction of the graph", () => {
+  const TURNS = [
+    ["turn-gedcom-graph-tb", "TB", "Graph direction: top to bottom"],
+    ["turn-gedcom-graph-bt", "BT", "Graph direction: bottom to top"],
+    ["turn-gedcom-graph-lr", "LR", "Graph direction: left to right"],
+    ["turn-gedcom-graph-rl", "RL", "Graph direction: right to left"],
+  ] as const;
+
+  it("is offered in Graph mode only, and kept out of the tab's menu", () => {
+    for (const [id] of TURNS) {
+      const turn = command(id);
+      expect(turn.isAvailable(view({ mode: () => "graph" })), id).toBe(true);
+      for (const mode of ["timeline", "list", "source"] as const) {
+        expect(turn.isAvailable(view({ mode: () => mode })), `${id} ${mode}`).toBe(false);
+      }
+      expect(turn.menu).toBe(false);
+    }
+  });
+
+  it("chooses its direction, named by it", () => {
+    for (const [id, direction, name] of TURNS) {
+      const directionChosen = vi.fn();
+      command(id).run(host({ directionChosen }).host, view({ mode: () => "graph" }));
+
+      expect(directionChosen).toHaveBeenCalledWith(direction);
+      expect(t(command(id).name)).toBe(name);
+    }
   });
 });
 

@@ -90,6 +90,15 @@ describe("what a tab keeps of the desk", () => {
     });
   });
 
+  it("reads the direction a graph's view was taken in, and drops an unknown one", () => {
+    expect(readDeskState({ graph: { view: { x: 1, y: 2, k: 1 }, direction: "RL" } })).toEqual({
+      graph: { view: { x: 1, y: 2, k: 1 }, direction: "RL" },
+    });
+    expect(readDeskState({ graph: { view: { x: 1, y: 2, k: 1 }, direction: "sideways" } })).toEqual({
+      graph: { view: { x: 1, y: 2, k: 1 } },
+    });
+  });
+
   it("reads a selection saved as an event as the record it belongs to", () => {
     expect(readDeskState({ selected: "event:@I1@:BIRT:0" })).toEqual({ selected: "@I1@" });
     expect(readDeskState({ selected: "event:@F3@:MARR:12" })).toEqual({ selected: "@F3@" });

@@ -169,7 +169,7 @@ picks a person out and places the year cursor, and a second touch selects them.
 ## Graph
 
 In **Graph** mode the tab shows a card per person, generations from top to
-bottom and tinted by surname, as the bars of the timeline are. Spouses stand side by side, a husband to
+bottom unless you turn the graph, and tinted by surname, as the bars of the timeline are. Spouses stand side by side, a husband to
 the left of his wife, joined by a node with the year of their marriage — hollow
 where it is undated — from which lines run, turning at rounded right angles, to their children; the
 husband's family tends to stand on the left and the wife's on the right, and the
@@ -188,10 +188,25 @@ out and bringing the lines back once the cards have arrived; with reduced motion
 where more than 400 cards are drawn, the change is immediate. A card selects the person, a node the family, and every
 card and node can be reached and activated from the keyboard.
 
+The **Direction** button after **Fit** turns the graph: its menu offers **Top to
+bottom**, **Bottom to top**, **Left to right** and **Right to left**, the oldest
+generation at the start, and the four **Graph direction** commands do the same
+from the palette. The choice is one value for every graph, kept with the plugin
+settings, where **Graph direction** shows and changes it too. Turning keeps the
+branch, the selection, the zoom and the search's matches, though stepping through
+them starts over. One card keeps its place on the screen — the selected person,
+else the person whose branch is shown, else the card nearest the centre — while
+the others turn around it; where that card was out of view, the turned graph is
+shown at once, centred on it. Cards keep their size and
+stay upright; where the graph runs sideways, a husband stands above his wife. A
+graph that was not on screen, in a tab in another mode or after a restart, opens
+in the new direction as a graph shown for the first time.
+
 ## What a tab remembers
 
 Each tab remembers its mode and its selected record, and the branch, position and
-zoom of its graph and its timeline, across a restart. A file
+zoom of its graph and its timeline, across a restart; the graph's position and
+zoom only while its direction stays the same. A file
 opened in a new tab, or a tab navigated to another file, starts in the mode you last
 chose in a GEDCOM tab with the header buttons or a **Show as** command — Graph the
 first time — so working in Source or in Timeline carries over from file to file.

@@ -1,4 +1,5 @@
 import { t } from "../i18n";
+import type { GraphDirection } from "../settingsData";
 
 /** How long the pointer rests on a person before their family is lit, so a sweep across cards does not flicker. */
 export const HOVER_DELAY = 130;
@@ -70,6 +71,18 @@ const SIGNS: Record<string, string> = {
   x: "×",
   "chevron-up": "▲",
   "chevron-down": "▼",
+  "arrow-down-from-line": "↓",
+  "arrow-up-from-line": "↑",
+  "arrow-right-from-line": "→",
+  "arrow-left-from-line": "←",
+};
+
+/** The line the oldest generation stands on, and the way the others run from it. */
+export const DIRECTION_ICONS: Record<GraphDirection, string> = {
+  TB: "arrow-down-from-line",
+  BT: "arrow-up-from-line",
+  LR: "arrow-right-from-line",
+  RL: "arrow-left-from-line",
 };
 
 export type TipPlace = "top" | "bottom" | "left" | "right";
@@ -109,6 +122,16 @@ export interface ZoomActions {
   out: () => void;
   in: () => void;
   fit: () => void;
+  /** Where given, a fourth button after Fit, handed to the action when pressed. */
+  direction?: (button: HTMLElement) => void;
+}
+
+/** One item of a menu a host opens, as Obsidian's `Menu` takes it. */
+export interface MenuChoice {
+  title: string;
+  icon: string;
+  checked: boolean;
+  run: () => void;
 }
 
 /** −, + and Fit, in the dock `parent`, after the search. */
@@ -119,18 +142,21 @@ export function zoomControls(
   actions: ZoomActions,
 ): HTMLElement {
   const controls = parent.createDiv({ cls: `${prefix}-controls` });
-  const button = (cls: string, label: string, icon: string, run: () => void): void => {
+  const button = (cls: string, label: string, icon: string, run: (made: HTMLElement) => void): void => {
     const made = controls.createEl("button", {
       cls: ["clickable-icon", `${prefix}-${cls}`],
       attr: { type: "button", "aria-label": label },
     });
     tipPlace(made, "bottom");
     putIcon(made, icon, setIcon);
-    made.addEventListener("click", run);
+    made.addEventListener("click", () => run(made));
   };
   button("zoom-out", t("overview.zoomOut"), "minus", actions.out);
   button("zoom-in", t("overview.zoomIn"), "plus", actions.in);
   button("fit", t("overview.fit"), "maximize", actions.fit);
+  if (actions.direction) {
+    button("direction", "", "arrow-down-from-line", actions.direction);
+  }
   return controls;
 }
 

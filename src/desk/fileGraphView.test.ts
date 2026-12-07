@@ -6,7 +6,9 @@ import { curieIndex, indexOf } from "../testing/curie";
 import { installObsidianDom } from "../testing/obsidianDom";
 import { HOVER_DELAY } from "./dom";
 import type { BranchScope } from "./branchScope";
-import { CARD, fileGraphOf } from "./fileGraph";
+import { generated } from "../../tests/generated";
+import { CARD, fileGraphOf, type Direction } from "./fileGraph";
+import { MOVE } from "./graphMotion";
 import { fileTimelineOf, type FileTimeline } from "./fileTimeline";
 import { GraphCanvas, type CanvasScene } from "./graphCanvas";
 import {
@@ -28,6 +30,8 @@ let host: {
   select: ReturnType<typeof vi.fn<(xref: string) => void>>;
   stateChanged: ReturnType<typeof vi.fn<FileGraphHost["stateChanged"]>>;
   setIcon: ReturnType<typeof vi.fn<(element: HTMLElement, icon: string) => void>>;
+  menu: ReturnType<typeof vi.fn<NonNullable<FileGraphHost["menu"]>>>;
+  directionChosen: ReturnType<typeof vi.fn<NonNullable<FileGraphHost["directionChosen"]>>>;
 };
 
 beforeAll(installObsidianDom);
@@ -41,6 +45,8 @@ beforeEach(() => {
     setIcon: vi.fn((element: HTMLElement, icon: string) => {
       element.setAttribute("data-icon", icon);
     }),
+    menu: vi.fn(),
+    directionChosen: vi.fn(),
   };
 });
 
@@ -52,7 +58,7 @@ function board(
   size: { width: number; height: number } | null = WIDE,
 ): FileGraphBoard {
   const drawn = new FileGraphBoard(container, host satisfies FileGraphHost);
-  drawn.show(model, { scope: WHOLE, ...settings });
+  drawn.show(model, { scope: WHOLE, direction: "TB", ...settings });
   if (size) {
     drawn.resized(size);
   }
@@ -67,8 +73,8 @@ const pill = (xref: string) => container.querySelector<SVGElement>(`[data-branch
 const node = (family: string) => container.querySelector<SVGElement>(`[data-node="${family}"]`);
 const scopeText = () => container.querySelector(".gedcom-fg-scope")?.textContent ?? "";
 
-function centreOf(model: FileTimeline, xref: string, scope: BranchScope = WHOLE): [number, number] {
-  const placed = fileGraphOf(model, scope).card.get(xref);
+function centreOf(model: FileTimeline, xref: string, scope: BranchScope = WHOLE, direction: Direction = "TB"): [number, number] {
+  const placed = fileGraphOf(model, scope, direction).card.get(xref);
   return [(placed?.x ?? NaN) + CARD.width / 2, (placed?.y ?? NaN) + (placed?.height ?? NaN) / 2];
 }
 
@@ -137,6 +143,7 @@ describe("drawing the graph of a file", () => {
       "Zoom out",
       "Zoom in",
       "Fit",
+      "Direction: Top to bottom",
     ]);
     const zoomIn = controls?.querySelector<HTMLElement>(".gedcom-fg-zoom-in");
     pointer("pointerdown", zoomIn, { clientX: 10, clientY: 10 });
@@ -373,7 +380,7 @@ describe("the view", () => {
     drawn.zoomAt(1.5, 100, 100);
     drawn.panBy(40, -30);
     const before = drawn.view();
-    drawn.show(fileTimelineOf(curieIndex()), { scope: WHOLE, around: "@I17@" });
+    drawn.show(fileTimelineOf(curieIndex()), { direction: "TB", scope: WHOLE, around: "@I17@" });
 
     expect(drawn.view()).toEqual(before);
   });
@@ -1009,7 +1016,7 @@ describe("the selected card", () => {
 
     expect(host.stateChanged).not.toHaveBeenCalled();
     expect(selected()).toEqual([]);
-    drawn.show(model, { scope: WHOLE });
+    drawn.show(model, { direction: "TB", scope: WHOLE });
     expect(selected()).toEqual(["@I2@"]);
   });
 
@@ -1058,11 +1065,11 @@ describe("the selected card", () => {
   it("is on the card after a new reading of the file, and nowhere where the person is gone from it", () => {
     const drawn = board();
     drawn.select("@I2@", true);
-    drawn.show(fileTimelineOf(curieIndex()), { scope: WHOLE });
+    drawn.show(fileTimelineOf(curieIndex()), { direction: "TB", scope: WHOLE });
     expect(selected()).toEqual(["@I2@"]);
 
     const small = fileTimelineOf(indexOf("0 HEAD\n0 @I1@ INDI\n1 NAME Marie /Curie/\n0 TRLR\n"));
-    expect(() => drawn.show(small, { scope: WHOLE })).not.toThrow();
+    expect(() => drawn.show(small, { direction: "TB", scope: WHOLE })).not.toThrow();
     expect(selected()).toEqual([]);
   });
 
@@ -1073,9 +1080,9 @@ describe("the selected card", () => {
     expect(fileGraphOf(model, narrow).card.has("@I2@")).toBe(false);
     drawn.select("@I2@", true);
 
-    drawn.show(model, { scope: narrow });
+    drawn.show(model, { direction: "TB", scope: narrow });
     expect(selected()).toEqual([]);
-    drawn.show(model, { scope: WHOLE });
+    drawn.show(model, { direction: "TB", scope: WHOLE });
     expect(selected()).toEqual(["@I2@"]);
   });
 
@@ -1245,5 +1252,163 @@ describe("a change of scope moves the cards", () => {
     expect(played).toHaveLength(0);
     expect(leaving()).toEqual([]);
     expect(drawnPeople()).toHaveLength(10);
+  });
+});
+
+describe("turning the graph", () => {
+  const W = WIDE.width;
+  const H = WIDE.height;
+  const directionButton = () => container.querySelector<HTMLElement>(".gedcom-fg-direction");
+  const onScreen = (view: GraphView | null, [x, y]: [number, number]): [number, number] => [
+    W / 2 + (x - (view?.x ?? NaN)) * (view?.k ?? NaN),
+    H / 2 + (y - (view?.y ?? NaN)) * (view?.k ?? NaN),
+  ];
+  const zoomedOn = (model: FileTimeline, xref: string): FileGraphBoard => {
+    const drawn = board(model, { around: xref });
+    drawn.zoomBy(1.2);
+    return drawn;
+  };
+
+  it("names the current direction on its button and offers the four in a menu, the current one checked", () => {
+    const drawn = board();
+    click(directionButton());
+    const [choices, at] = host.menu.mock.calls[0] ?? [];
+
+    expect(directionButton()?.getAttribute("data-icon")).toBe("arrow-down-from-line");
+    expect(at).toBe(directionButton());
+    expect(choices?.map((one) => [one.title, one.icon, one.checked])).toEqual([
+      ["Top to bottom", "arrow-down-from-line", true],
+      ["Bottom to top", "arrow-up-from-line", false],
+      ["Left to right", "arrow-right-from-line", false],
+      ["Right to left", "arrow-left-from-line", false],
+    ]);
+    choices?.[0]?.run();
+    expect(host.directionChosen).not.toHaveBeenCalled();
+    choices?.[2]?.run();
+    expect(host.directionChosen).toHaveBeenCalledWith("LR");
+
+    drawn.setDirection("LR", true);
+    expect(directionButton()?.getAttribute("aria-label")).toBe("Direction: Left to right");
+    expect(directionButton()?.getAttribute("data-icon")).toBe("arrow-right-from-line");
+  });
+
+  it("names the direction in Russian", () => {
+    setLanguage("ru");
+    board();
+
+    expect(directionButton()?.getAttribute("aria-label")).toBe("Направление: Сверху вниз");
+  });
+
+  it("keeps the selected person's card where it stood on the screen, at the same zoom", () => {
+    const model = curie();
+    const drawn = zoomedOn(model, "@I1@");
+    drawn.select("@I1@", false);
+    drawn.panBy(250, -120);
+    const before = drawn.view();
+    const was = onScreen(before, centreOf(model, "@I1@"));
+
+    drawn.setDirection("RL", true);
+    const after = drawn.view();
+    const is = onScreen(after, centreOf(model, "@I1@", WHOLE, "RL"));
+    expect(is[0]).toBeCloseTo(was[0], 3);
+    expect(is[1]).toBeCloseTo(was[1], 3);
+    expect(after?.k).toBeCloseTo(before?.k ?? NaN, 6);
+    expect(person("@I1@")?.classList.contains("is-selected")).toBe(true);
+    expect(host.stateChanged.mock.calls.at(-1)?.[0].direction).toBe("RL");
+  });
+
+  it("turns around the person whose branch is shown where no one is selected, keeping the branch", () => {
+    const model = curie();
+    const drawn = board(model, { scope: { focus: "@I12@" }, around: "@I12@" });
+    const was = onScreen(drawn.view(), centreOf(model, "@I12@", { focus: "@I12@" }));
+
+    drawn.setDirection("LR", true);
+    const is = onScreen(drawn.view(), centreOf(model, "@I12@", { focus: "@I12@" }, "LR"));
+    expect(is[0]).toBeCloseTo(was[0], 3);
+    expect(is[1]).toBeCloseTo(was[1], 3);
+    expect(drawnPeople()).toHaveLength(10);
+  });
+
+  it("turns around the card nearest the centre where there is neither", () => {
+    const model = curie();
+    const drawn = zoomedOn(model, "@I3@");
+    const view = drawn.view();
+    const nearest = fileGraphOf(model, WHOLE).cards
+      .map((one) => ({ id: one.id, apart: Math.hypot(one.x + one.width / 2 - (view?.x ?? 0), one.y + one.height / 2 - (view?.y ?? 0)) }))
+      .sort((a, b) => a.apart - b.apart)[0]?.id ?? "";
+    const was = onScreen(view, centreOf(model, nearest));
+
+    drawn.setDirection("BT", true);
+    const is = onScreen(drawn.view(), centreOf(model, nearest, WHOLE, "BT"));
+    expect(is[0]).toBeCloseTo(was[0], 3);
+    expect(is[1]).toBeCloseTo(was[1], 3);
+  });
+
+  it("brings the anchor to the centre where its card was out of view", () => {
+    const model = curie();
+    const drawn = board(model, { around: "@I9@" });
+    drawn.select("@I15@", false);
+    drawn.panBy(2 * W, 0);
+    const out = onScreen(drawn.view(), centreOf(model, "@I15@"));
+    expect(out[0] < 0 || out[0] > W || out[1] < 0 || out[1] > H).toBe(true);
+
+    drawn.setDirection("LR", true);
+    expectCentredOn(drawn.view(), centreOf(model, "@I15@", WHOLE, "LR"));
+  });
+
+  it("keeps the query and its matches", () => {
+    const drawn = board();
+    drawn.setQuery("joliot");
+    const lit = () => all(".gedcom-fg-person:not(.is-dim)").map((one) => one.getAttribute("data-p")).sort();
+    const before = lit();
+
+    drawn.setDirection("LR", true);
+    expect(lit()).toEqual(before);
+    expect(before.length).toBeGreaterThan(0);
+  });
+
+  it("does nothing for the direction it already runs in", () => {
+    const drawn = board();
+    const view = drawn.view();
+    host.stateChanged.mockClear();
+
+    drawn.setDirection("TB", true);
+    expect(drawn.view()).toEqual(view);
+    expect(host.stateChanged).not.toHaveBeenCalled();
+  });
+
+  it("opens a graph shown again in another direction by the rule for a graph never shown", () => {
+    const model = curie();
+    const drawn = zoomedOn(model, "@I1@");
+
+    drawn.show(model, { scope: WHOLE, around: "@I1@", direction: "LR" });
+    expect(drawnPeople()).toHaveLength(17);
+    expect(drawn.view()?.k).toBeLessThan(ZOOM.fit + 1e-9);
+    expect(directionButton()?.getAttribute("aria-label")).toBe("Direction: Left to right");
+  });
+
+  it("lets the cards kept drawn for the turn go once they have moved", async () => {
+    vi.spyOn(window.Element.prototype, "animate").mockImplementation(() => ({ onfinish: null }) as unknown as Animation);
+    const model = fileTimelineOf(indexOf(generated(2000)));
+    const drawn = board(model, { around: "@I1@" });
+    drawn.zoomBy(4);
+    drawn.select("@I1@", false);
+    drawn.setDirection("LR", true);
+    const during = drawnPeople().length;
+    const other = document.body.createDiv();
+    const fresh = new FileGraphBoard(other, host satisfies FileGraphHost);
+    fresh.show(model, { scope: WHOLE, direction: "LR", view: drawn.view() ?? { x: 0, y: 0, k: 1 } });
+    fresh.resized(WIDE);
+    const settled = other.querySelectorAll(".gedcom-fg-person").length;
+
+    expect(during).toBeGreaterThan(settled);
+    await new Promise((resolve) => setTimeout(resolve, MOVE.ms + 50));
+    expect(drawnPeople()).toHaveLength(settled);
+    vi.restoreAllMocks();
+  });
+
+  it("reads the direction of a saved view, and ignores an unknown one", () => {
+    expect(readGraphState({ view: { x: 1, y: 2, k: 0.5 }, direction: "LR" }).direction).toBe("LR");
+    expect(readGraphState({ view: { x: 1, y: 2, k: 0.5 }, direction: "up" })).not.toHaveProperty("direction");
   });
 });

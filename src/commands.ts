@@ -1,7 +1,8 @@
 import { modeLook, type DeskMode } from "./desk/deskState";
+import { DIRECTION_ICONS } from "./desk/dom";
 import type { GedcomRecord } from "./editor/records";
 import { plural, t, type MessageKey } from "./i18n";
-import { DESK_MODES } from "./settingsData";
+import { DESK_MODES, GRAPH_DIRECTIONS, type GraphDirection } from "./settingsData";
 import {
   gedcomLinkUrl,
   recordLinkText,
@@ -45,6 +46,7 @@ export interface CommandHost {
     chosen: (record: GedcomRecord) => void,
   ): void;
   askForName(entered: (newName: string) => void): void;
+  directionChosen(direction: GraphDirection): void;
 }
 
 /** Obsidian's own `Hotkey`, spelt here so `obsidian` stays out of this file. */
@@ -80,6 +82,17 @@ const showAs = (mode: DeskMode): GedcomCommand => ({
   isAvailable: (view) => view.genealogyInterface() && view.mode() !== mode,
   run: (_host, view) => {
     view.showMode(mode);
+  },
+});
+
+const turnGraph = (direction: GraphDirection): GedcomCommand => ({
+  id: `turn-gedcom-graph-${direction.toLowerCase()}`,
+  name: `command.turnGraph${direction}`,
+  icon: DIRECTION_ICONS[direction],
+  menu: false,
+  isAvailable: (view) => view.mode() === "graph",
+  run: (host) => {
+    host.directionChosen(direction);
   },
 });
 
@@ -161,6 +174,7 @@ export const COMMANDS: GedcomCommand[] = [
       view.branchSelected();
     },
   },
+  ...GRAPH_DIRECTIONS.map(turnGraph),
   {
     id: "go-to-gedcom-definition",
     name: "command.goToDefinition",

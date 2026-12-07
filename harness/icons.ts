@@ -131,6 +131,26 @@ const ICONS: Record<string, Shape[]> = {
   ],
   "chevron-up": [{ tag: "path", attrs: { d: "m18 15-6-6-6 6" } }],
   "chevron-down": [{ tag: "path", attrs: { d: "m6 9 6 6 6-6" } }],
+  "arrow-down-from-line": [
+    { tag: "path", attrs: { d: "M19 3H5" } },
+    { tag: "path", attrs: { d: "M12 21V7" } },
+    { tag: "path", attrs: { d: "m6 15 6 6 6-6" } },
+  ],
+  "arrow-up-from-line": [
+    { tag: "path", attrs: { d: "m18 9-6-6-6 6" } },
+    { tag: "path", attrs: { d: "M12 3v14" } },
+    { tag: "path", attrs: { d: "M5 21h14" } },
+  ],
+  "arrow-right-from-line": [
+    { tag: "path", attrs: { d: "M3 5v14" } },
+    { tag: "path", attrs: { d: "M21 12H7" } },
+    { tag: "path", attrs: { d: "m15 18 6-6-6-6" } },
+  ],
+  "arrow-left-from-line": [
+    { tag: "path", attrs: { d: "m9 6-6 6 6 6" } },
+    { tag: "path", attrs: { d: "M3 12h14" } },
+    { tag: "path", attrs: { d: "M21 19V5" } },
+  ],
   x: [
     { tag: "path", attrs: { d: "M18 6 6 18" } },
     { tag: "path", attrs: { d: "m6 6 12 12" } },

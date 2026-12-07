@@ -22,9 +22,10 @@ adapted per editor.
 **Genealogy interface (beta)** — a GEDCOM tab has four modes: **Graph**,
 **Timeline**, **List** and **Source**.
 
-- **Graph** — a card per person, generations from top to bottom, tinted by
-  surname; spouses joined at the year of their marriage. **Branch** narrows it to
-  one person's ancestors, descendants and their spouses.
+- **Graph** — a card per person, generations from top to bottom or turned to
+  run up, left or right, tinted by surname; spouses joined at the year of their
+  marriage. **Branch** narrows it to one person's ancestors, descendants and
+  their spouses.
 - **Timeline** — each life a bar from birth to death; a click draws the lines to
   a person's parents, spouses and children, and a year cursor gives everyone's age.
 - **List** — people, families, sources, media, notes, repositories and other

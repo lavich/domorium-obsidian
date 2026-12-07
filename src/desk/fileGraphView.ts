@@ -1,8 +1,10 @@
 import { searchOver, type FloatingSearch } from "./floatingSearch";
 import { BranchScopeBar, readBranchScope, sameBranch, type BranchScope } from "./branchScope";
-import { fileGraphOf } from "./fileGraph";
+import { fileGraphOf, type Direction } from "./fileGraph";
 import type { FileTimeline } from "./fileTimeline";
 import { paintStyle } from "./surnameHue";
+import type { MenuChoice } from "./dom";
+import { GRAPH_DIRECTIONS } from "../settingsData";
 import {
   GraphCanvas,
   ZOOM,
@@ -18,20 +20,25 @@ export { polyline, fitText, ZOOM, type GraphView, type GraphWindow } from "./gra
 
 export interface GraphState extends BranchScope {
   view?: GraphView;
+  /** The direction `view` was taken in; a view saved without one was taken from top to bottom. */
+  direction?: Direction;
 }
 
 export interface GraphSettings {
   scope: BranchScope;
   around?: string;
   view?: GraphView;
+  direction: Direction;
 }
 
 export interface FileGraphHost {
   /** A person or a family. */
   select(xref: string): void;
   /** `view` is absent until the canvas has had a size. */
-  stateChanged(settings: { scope: BranchScope; view?: GraphView }): void;
+  stateChanged(settings: { scope: BranchScope; view?: GraphView; direction: Direction }): void;
   setIcon(element: HTMLElement, icon: string): void;
+  menu(choices: MenuChoice[], at: HTMLElement): void;
+  directionChosen(direction: Direction): void;
   /** The picture the person's page shows, where it can be shown. */
 }
 
@@ -45,6 +52,7 @@ export function readGraphState(state: unknown): GraphState {
     ...(view && finite(view.x) && finite(view.y) && finite(view.k)
       ? { view: { x: view.x, y: view.y, k: Math.min(ZOOM.max, Math.max(ZOOM.min, view.k)) } }
       : {}),
+    ...(GRAPH_DIRECTIONS.includes(raw.direction as Direction) ? { direction: raw.direction as Direction } : {}),
   };
 }
 
@@ -57,6 +65,7 @@ export class FileGraphBoard {
   private model: FileTimeline | null = null;
   private scope: BranchScope = readBranchScope(null);
   private shown: unknown = null;
+  private direction: Direction = "TB";
 
   constructor(
     parent: HTMLElement,
@@ -71,28 +80,64 @@ export class FileGraphBoard {
       activateCard: (xref) => this.host.select(xref),
       activateFamily: (xref) => this.host.select(xref),
       branch: (xref) => this.setScope({ focus: xref === this.scope.focus ? undefined : xref }),
-      viewChanged: (view) => this.host.stateChanged({ scope: scopeOf(this.scope), view }),
-    }, { setIcon: (element, icon) => this.host.setIcon(element, icon) });
+      viewChanged: (view) => this.host.stateChanged({ scope: scopeOf(this.scope), view, direction: this.direction }),
+    }, {
+      setIcon: (element, icon) => this.host.setIcon(element, icon),
+      menu: (choices, at) => this.host.menu(choices, at),
+      directionChosen: (direction) => this.host.directionChosen(direction),
+    });
     this.find = searchOver(this.canvas, (element, icon) => this.host.setIcon(element, icon));
   }
 
   show(model: FileTimeline, settings: GraphSettings): void {
     const scope = scopeOf(settings.scope);
+    const { direction } = settings;
     const first = this.model === null;
     const scoped = !sameBranch(scope, this.scope);
-    if (!first && !scoped && model === this.model) {
+    const turned = direction !== this.direction;
+    if (!first && !scoped && !turned && model === this.model) {
       return;
     }
     const opening: Opening | null = first
       ? settings.view
         ? { saved: settings.view }
         : { open: settings.around }
-      : scoped
-        ? { centre: scope.focus ?? this.scope.focus }
-        : null;
+      : turned
+        ? { open: settings.around }
+        : scoped
+          ? { centre: scope.focus ?? this.scope.focus }
+          : null;
     this.model = model;
     this.scope = scope;
+    this.turnTo(direction);
     this.relayout(opening);
+    this.find.refresh();
+  }
+
+  /**
+   * Turns the graph to `direction`. In sight, around the selected person, else the
+   * person whose branch is shown, else the person nearest the centre; out of sight,
+   * laid out for the rule of a graph never shown, applied once it has a size again.
+   */
+  setDirection(direction: Direction, inSight: boolean): void {
+    const model = this.model;
+    if (direction === this.direction || !model) {
+      return;
+    }
+    if (!inSight) {
+      this.turnTo(direction);
+      this.canvas.waitForSize();
+      this.relayout({ open: this.canvas.selectedId() ?? undefined });
+      this.find.refresh();
+      return;
+    }
+    const layout = fileGraphOf(model, this.scope, direction);
+    const anchor = [this.canvas.selectedId(), this.scope.focus, this.canvas.nearestToCentre()].find(
+      (id): id is string => typeof id === "string" && layout.card.has(id),
+    );
+    this.turnTo(direction);
+    this.shown = layout;
+    this.canvas.turn(sceneOf(model, layout, this.scope), anchor);
     this.find.refresh();
   }
 
@@ -160,6 +205,11 @@ export class FileGraphBoard {
     this.canvas.panBy(dx, dy);
   }
 
+  private turnTo(direction: Direction): void {
+    this.direction = direction;
+    this.canvas.setDirection(direction);
+  }
+
   private setScope(change: Partial<BranchScope>): void {
     const next: BranchScope = { ...this.scope, ...change };
     if (!next.focus) {
@@ -172,7 +222,7 @@ export class FileGraphBoard {
     this.scope = next;
     this.relayout({ centre });
     const view = this.canvas.view();
-    this.host.stateChanged({ scope: scopeOf(next), ...(view ? { view } : {}) });
+    this.host.stateChanged({ scope: scopeOf(next), ...(view ? { view } : {}), direction: this.direction });
   }
 
   private relayout(opening: Opening | null): void {
@@ -180,7 +230,7 @@ export class FileGraphBoard {
     if (!model) {
       return;
     }
-    const layout = fileGraphOf(model, this.scope);
+    const layout = fileGraphOf(model, this.scope, this.direction);
     const focus = layout.focus === null ? undefined : model.people.get(layout.focus);
     this.scopeBar.draw({
       total: model.people.size,

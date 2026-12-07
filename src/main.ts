@@ -51,6 +51,7 @@ import {
   DEFAULT_SETTINGS,
   parseSettings,
   type GedcomSettings,
+  type GraphDirection,
 } from "./settingsData";
 
 /** Not in `obsidian.d.ts`: only the method that appends to it is. */
@@ -300,6 +301,12 @@ export default class GedcomPlugin
     return this.settings.lastMode;
   }
 
+  directionChosen(direction: GraphDirection): void {
+    if (direction !== this.settings.graphDirection) {
+      void this.updateSettings({ graphDirection: direction });
+    }
+  }
+
   modeChosen(mode: DeskMode): void {
     if (mode === this.settings.lastMode) {
       return;
@@ -545,6 +552,7 @@ export default class GedcomPlugin
       askForName: (entered) => {
         new RenameReferenceModal(this.app, entered).open();
       },
+      directionChosen: (direction) => this.directionChosen(direction),
     };
   }
 

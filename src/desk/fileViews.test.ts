@@ -28,6 +28,9 @@ let host: {
   changed: ReturnType<typeof vi.fn<() => void>>;
   setIcon: ReturnType<typeof vi.fn<(element: HTMLElement, icon: string) => void>>;
   coarsePointer: ReturnType<typeof vi.fn<() => boolean>>;
+  graphDirection: () => "TB" | "LR";
+  menu: ReturnType<typeof vi.fn<FileViewsHost["menu"]>>;
+  directionChosen: ReturnType<typeof vi.fn<FileViewsHost["directionChosen"]>>;
 };
 
 beforeAll(() => {
@@ -75,6 +78,9 @@ beforeEach(() => {
       element.setAttribute("data-icon", icon);
     }),
     coarsePointer: vi.fn(() => false),
+    graphDirection: () => "TB",
+    menu: vi.fn(),
+    directionChosen: vi.fn(),
   };
 });
 
@@ -482,6 +488,68 @@ describe("what a click in a view asks of the tab", () => {
     click(parent.querySelector('.gedcom-ft-life[data-p="@I12@"]'));
 
     expect(host.select).toHaveBeenCalledWith("@I12@");
+  });
+
+  describe("in a direction", () => {
+    const label = () => parent.querySelector(".gedcom-fg-direction")?.getAttribute("aria-label");
+    const across = () => {
+      const direction = { value: "LR" as "TB" | "LR" };
+      host.graphDirection = () => direction.value;
+      return direction;
+    };
+
+    it("shows the graph first in the direction the host answers", () => {
+      across();
+      const tab = views();
+      tab.show("graph", index, {});
+
+      expect(label()).toBe("Direction: Left to right");
+      expect(tab.memory().graph?.direction).toBe("LR");
+    });
+
+    it("turns a graph in sight at once", () => {
+      const direction = across();
+      direction.value = "TB";
+      const tab = views();
+      tab.show("graph", index, {});
+
+      direction.value = "LR";
+      tab.setDirection("LR");
+      expect(label()).toBe("Direction: Left to right");
+      expect(tab.memory().graph?.direction).toBe("LR");
+    });
+
+    it("shows a graph that was in another mode in the new direction when it next is, fitted", () => {
+      const direction = across();
+      direction.value = "TB";
+      const tab = views();
+      tab.show("graph", index, {});
+      tab.show("timeline", index, tab.memory());
+
+      direction.value = "LR";
+      tab.setDirection("LR");
+      expect(label()).toBe("Direction: Top to bottom");
+      tab.show("graph", index, tab.memory());
+      expect(label()).toBe("Direction: Left to right");
+      expect(cards()).toHaveLength(17);
+      expect(tab.memory().graph?.direction).toBe("LR");
+    });
+
+    it("drops a saved view taken in another direction, a view saved without one counting as taken from top to bottom", () => {
+      across();
+      const tab = views();
+      tab.show("graph", index, { graph: { view: { x: 500, y: 200, k: 0.8 } } });
+
+      expect(tab.memory().graph?.view).not.toEqual({ x: 500, y: 200, k: 0.8 });
+    });
+
+    it("takes a saved view taken in the same direction", () => {
+      across();
+      const tab = views();
+      tab.show("graph", index, { graph: { view: { x: 500, y: 200, k: 0.8 }, direction: "LR" } });
+
+      expect(tab.memory().graph).toMatchObject({ view: { x: 500, y: 200, k: 0.8 }, direction: "LR" });
+    });
   });
 
   it("asks for the layout to be saved as a view reports a change", () => {
