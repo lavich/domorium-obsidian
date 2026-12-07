@@ -1,32 +1,42 @@
-## 1. The setting
+## 1. Layout and renderer
 
-- [ ] 1.1 Add `graphDirection: Direction` to `GedcomSettings` in `src/settingsData.ts`, default `"TB"`, parsed by `parseSettings` with the default for a missing or unknown value and accepted by `changedSetting`. In `src/settings.test.ts`, expect `"TB"` in the defaults, `"TB"` for a file without the key or with `"diagonal"`, and each of the four kept. Verify with `npm run test`
-- [ ] 1.2 Add the **Graph direction** dropdown to `settingDefinitions()` in `src/settingDefinitions.ts`, with a `graphDirectionOptions()` of four labels, and the keys `setting.graphDirection.*` and `graphDirection.tb|bt|lr|rl` in `src/i18n/en.json` and `src/i18n/ru.json`. Extend `src/settings.test.ts` for the definition and rely on `src/i18n/i18n.test.ts` for the parity of the two languages. Verify with `npm run test`
-- [ ] 1.3 Add `directionChosen(direction)` to the plugin in `src/main.ts`, calling `updateSettings({ graphDirection })` and doing nothing for the current value, and pass `settings.graphDirection` through `GedcomView.applySettings` to `FileViews` and on to `FileGraphBoard`. Verify with `npm run typecheck`
+- [ ] 1.1 Give `layoutGraph` and `layoutFileGraph` in `src/desk/fileGraph.ts` a last `direction = "TB"` argument passed to `runLayout`, and `fileGraphOf` a `direction` with the cache keyed on direction and focus. In `src/desk/fileGraph.test.ts`, expect `curie.ged` in each of the four directions to have the same people in the same order per generation, every card 124 × 58, eleven lines and no crossing, the oldest generation leftmost for `"LR"`, the same object returned for the same direction and scope, and a different one for another direction. Verify with `npm run test`
+- [ ] 1.2 Replace `CARD.width` with the card's own width in `src/desk/sceneItems.ts`, `src/desk/cardRender.ts` and `src/desk/graphCanvas.ts`, keeping `CARD.width` only as `nameMeasure`'s fallback size, and make `openNear` measure along both axes. Verify that `grep -n "CARD\." src/desk/sceneItems.ts src/desk/graphCanvas.ts` finds nothing and `npm run test` passes
 
-## 2. Layout in the chosen direction
+## 2. The setting
 
-- [ ] 2.1 Give `layoutGraph`, `layoutFileGraph` and `fileGraphOf` in `src/desk/fileGraph.ts` a `direction` argument passed to `runLayout`, and key the cache on direction and focus. In `src/desk/fileGraph.test.ts`, expect `curie.ged`'s oldest generation in the leftmost column for `"LR"`, the same layout object returned for the same direction and scope, and a different one for another direction. Verify with `npm run test`
-- [ ] 2.2 Replace `CARD.width` with the card's own width in `src/desk/sceneItems.ts`, `src/desk/cardRender.ts` (rectangle, name room, text and label positions) and `src/desk/graphCanvas.ts` (centring, nearest card, span). Verify that `grep -n "CARD\." src/desk/sceneItems.ts src/desk/cardRender.ts src/desk/graphCanvas.ts` finds nothing and `npm run test` passes
+- [ ] 2.1 Add `GRAPH_DIRECTIONS` and `graphDirection` (default `"TB"`) to `src/settingsData.ts`, parsed by `parseSettings` and accepted by `changedSetting`. In `src/settings.test.ts`, expect `"TB"` in the defaults, `"TB"` for a file without the key or with `"diagonal"`, and each of the four kept. Verify with `npm run test`
+- [ ] 2.2 Add the **Graph direction** dropdown to `src/settingDefinitions.ts`, with `graphDirectionOptions()`. Add the keys `setting.graphDirection.name|desc`, `graphDirection.tb|bt|lr|rl`, `overview.direction` and `command.turnGraphTb|Bt|Lr|Rl` to `src/i18n/en.json` and `src/i18n/ru.json`. Extend `src/settings.test.ts` for the definition; `src/i18n/i18n.test.ts` keeps the two languages in step. Verify with `npm run test`
 
-## 3. Turning the board
+## 3. The board and the canvas
 
-- [ ] 3.1 Add `GraphCanvas.nearestToCentre()` in `src/desk/graphCanvas.ts`, returning the id of the drawn card nearest the centre of the view, or `undefined` with none. Cover it in `src/desk/fileGraphView.test.ts`. Verify with `npm run test`
-- [ ] 3.2 Add `direction` to `GraphSettings` in `src/desk/fileGraphView.ts`. In `FileGraphBoard.show`, lay out again on a change of direction with the opening `{ centre }` of the selected person, else the scope's focus, else `nearestToCentre()`. Keep the scope, the selection and the open search. In `src/desk/fileGraphView.test.ts`, expect the centre on the selected person, then on the focus with no selection, and no new layout when the direction is unchanged. Verify with `npm run test`
-- [ ] 3.3 Write `direction` beside `view` in `GraphState`, and read it in `readGraphState`, a missing one as `"TB"`. Open with `{ saved }` only when it matches the current direction, and otherwise with `{ centre }` around the tab's selection or focus. Extend `src/desk/fileGraphView.test.ts` and `src/desk/fileViews.test.ts` for a saved view without a direction, one with the same direction and one with another. Verify with `npm run test`
+- [ ] 3.1 Add `offset` to `beginMotion`/`runMotion` in `src/desk/graphMotion.ts`, shifting every old position by the anchor's displacement. In `src/desk/graphMotion.test.ts`, add a case where every card moves and expect the anchor's card not to animate and the others to start at their shifted places. Verify with `npm run test`
+- [ ] 3.2 In `src/desk/graphCanvas.ts`, add `selectedId()`, `nearestToCentre()` and `turn(scene, anchor)` as design D5 describes: same zoom, the anchor kept on its screen point or brought to the centre, no glide, motion with the offset. Add `setDirection` for the button's icon and label, and `menu` and `directionChosen` to `GraphCanvasOptions`. Cover them in `src/desk/fileGraphView.test.ts`. Verify with `npm run test`
+- [ ] 3.3 Give `FileGraphBoard` in `src/desk/fileGraphView.ts` a direction: in `GraphSettings`, as an optional field until task 3.5, and in `setDirection(direction)`. A shown board turns around the selected person, else the focus, else the person nearest the centre, keeping the scope, selection and query and refreshing the search. A board not shown only records the direction and opens with `{ open: around }` when next shown. In `src/desk/fileGraphView.test.ts`, expect the anchor in each case, the scope and query kept, and no new layout for an unchanged direction. Verify with `npm run test`
+- [ ] 3.4 Write `direction` beside `view` in `GraphState` and read it in `readGraphState`, a missing one as `"TB"`, passing it through `openingMemory` in `src/desk/deskState.ts`. Drop a saved view whose direction differs from the current one. Extend `src/desk/fileGraphView.test.ts`, `src/desk/deskState.test.ts` and `src/desk/fileViews.test.ts` for a saved view without a direction, one with the same direction and one with another. Verify with `npm run test`
+- [ ] 3.5 Add `setDirection` to `FileViews` in `src/desk/fileViews.ts`, re-showing the graph only if it is the shown, displayed mode, and pass `menu` and `directionChosen` through `FileViewsHost` and `FileGraphHost`. In `src/desk/fileViews.test.ts`, expect a shown graph turned at once and a graph in another mode turned when next shown. Make `GraphSettings.direction` required and pass it from the harness. Verify with `npm run typecheck && npm run test`
 
-## 4. The button, the menu and the commands
+## 4. The plugin's edges
 
-- [ ] 4.1 Give `zoomControls` in `src/desk/dom.ts` an optional `direction` action that makes a `gedcom-fg-direction` button after Fit. Have `GraphCanvas` set its icon and `aria-label` from the current direction through `setDirection`, and open a menu of four checked items through a host `menu(items, at)` adapter. Implement the adapter with Obsidian's `Menu` where `setIcon` is provided today (`src/GedcomView.ts`, `src/desk/DeskViews.ts`), and as a plain list in `harness/fileGraph.ts` and `harness/fileViews.ts`. Cover the label and the items in `src/desk/fileGraphView.test.ts`. Verify with `npm run test`
-- [ ] 4.2 Size and hide the new button with its neighbours in `styles.css`: one square size, 44 px on a phone, hidden while the search is open on a phone. Verify in `tests/fileGraph.spec.ts` (task 5.1)
-- [ ] 4.3 Check in the demo vault on Obsidian 1.8.7 that `getIcon("arrow-down-from-line")` and the other three exist, and fall back to the plain arrows if they do not, as design D5 records. Verify by recording the result in the PR description
-- [ ] 4.4 Add the four commands `turn-gedcom-graph-tb|bt|lr|rl` to `src/commands.ts`, with `menu: false`, available only in Graph mode and running `host.directionChosen`, plus their `command.turnGraph*` names in both i18n files. In `src/commands.test.ts`, expect them offered in Graph mode only and each to choose its direction. Verify with `npm run test`
+- [ ] 4.1 In `src/GedcomView.ts`, make `applySettings` skip `refresh()` when only `graphDirection` changed and pass the direction to `views.setDirection` in every case. Implement `menu` with Obsidian's `Menu` (`setChecked`, `showAtPosition` with the button's `ownerDocument`), as `chooseValues` does in `src/desk/DeskViews.ts`. Add `directionChosen` to the plugin in `src/main.ts`, calling `updateSettings({ graphDirection })` and nothing for the current value. Verify with `npm run typecheck`, and by the manual undo-history check in the test plan
+- [ ] 4.2 Add the Direction button to `zoomControls` in `src/desk/dom.ts` after Fit, with the class `gedcom-fg-direction`. Update the button list expected in `src/desk/fileGraphView.test.ts` (now Zoom out, Zoom in, Fit, Direction). Verify with `npm run test`
+- [ ] 4.3 Add the four commands `turn-gedcom-graph-tb|bt|lr|rl` to `src/commands.ts`, with `menu: false`, available only in Graph mode and running `host.directionChosen`. Add `directionChosen` to `CommandHost`, to `commandHost()` in `src/main.ts` and to the `host()` stub in `src/commands.test.ts`, and expect the commands offered in Graph mode only, each choosing its direction. Verify with `npm run test`
+- [ ] 4.4 In `harness/fileGraph.ts` and `harness/fileViews.ts`, take a `direction` mount option, implement `menu` as a list of buttons, and re-show the board in the chosen direction from `directionChosen`. Add the four arrow icons to `harness/icons.ts`. Verify with `npm run typecheck`
+- [ ] 4.5 In the demo vault on Obsidian 1.8.7, check that `getIcon("arrow-down-from-line")` and the other three exist, falling back to the plain arrows if not. Verify by recording the result in the PR's test plan
 
 ## 5. Browser specs and documentation
 
-- [ ] 5.1 Extend `tests/fileGraph.spec.ts`: the button after Fit, its label naming *Top to bottom* by default; choosing *Left to right* puts Eugène's card left of Pierre's and Pierre's above Marie's at the same card size; eleven lines and no crossing in each direction; a selected Marie centred after a turn; the button's size and its hiding on a phone with the search open. Verify with `npm run test:browser`
-- [ ] 5.2 Mention the Direction button and the **Graph direction** setting in `README.md` and in `demo-vault/Start here.md`. Verify by reading both
-- [ ] 5.3 On archive, edit the Purpose of `openspec/specs/genealogy-file-graph/spec.md` from "generations from top to bottom" to "generations in the direction the reader chooses". Verify with `npm run openspec:validate`
+- [ ] 5.1 Extend `tests/fileGraph.spec.ts`. Cover:
+  - the Direction button after Fit, its label naming *Top to bottom* by default;
+  - the menu with the current direction checked;
+  - *Left to right*: Eugène's card left of Pierre's, Pierre's above Marie's, cards the same size;
+  - eleven lines and no crossing in each direction;
+  - a selected Marie's card staying on its screen point through a turn;
+  - the query kept with «4 matches»;
+  - `.gedcom-fg-direction` in the size check of the box's buttons, and hidden on a phone with the search open.
+
+  Verify with `npm run test:browser`
+- [ ] 5.2 Describe the Direction button, its menu and the **Graph direction** setting in `docs/usage.md`, and mention them in the overview in `README.md`. Verify by reading both
 
 ## 6. Verification
 
