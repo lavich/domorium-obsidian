@@ -432,8 +432,10 @@ tab's text that the record card uses, and SHALL NOT
 read the file from the vault themselves. A mode not in view SHALL NOT be drawn: a
 tab whose file changes while it is behind another, or while it is in another mode,
 SHALL draw it when it is next in view. Switching between modes SHALL NOT lay the
-graph or the timeline out again where the text and the scope are the same, and
-SHALL leave each at the scope, position, zoom and scroll position it was left at,
+graph or the timeline out again where the text, the scope and the direction of
+the graph are the same, and SHALL leave each at the scope, position, zoom and
+scroll position it was left at, the graph's position and zoom only where its
+direction is the same,
 and the list at its kind, sort, filter and scroll position. Graph and
 Timeline SHALL each keep a scope of their own: choosing a branch in one SHALL NOT
 change the other. A tab SHALL NOT draw any of them before it has read its file. A change of the
@@ -476,6 +478,12 @@ drawn views of the first into the second.
   Marie's year of death is changed on disk
 - **THEN** the timeline is not drawn again until the reader brings the tab to the
   front, and then her lifeline ends at the new year
+
+#### Scenario: A restored tab after the direction changed
+- **WHEN** a tab of `curie.ged` in Graph mode, zoomed in and moved, is restored
+  with the workspace after the graph's direction was changed
+- **THEN** the graph is laid out in the new direction and opened by the rule for
+  a view never shown
 
 ### Requirement: Nothing a reader does in a tab or the card writes to the file
 
