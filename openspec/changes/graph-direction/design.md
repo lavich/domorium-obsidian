@@ -46,7 +46,9 @@ The button and the commands call `host.directionChosen(direction)`, the plugin's
 
 ### D3. Two ways a graph meets a new direction
 
-**Not shown.** The board, in a tab in another mode or behind another tab, records the new direction and does nothing else. `FileViews.setDirection` re-shows only a graph that is the shown and displayed mode. When the graph is next shown, `FileGraphBoard.show` sees a direction different from its layout's and opens with the rule for a graph never shown: `{ open: around }`, where `around` is the tab's current selection that `FileViews` already passes. A saved state is opened the same way (D4).
+**Where the direction comes from.** `FileViewsHost` gains `graphDirection()`, which GedcomView answers from its current settings. `showGraph` reads it every time it builds `GraphSettings`. A tab opened after a restart, or later in the session, starts in the saved direction, not in `"TB"`. `FileViews.setDirection()` only decides whether something on screen must turn.
+
+**Not shown.** `FileViews.setDirection` calls `board.setDirection` only when the graph is the shown, displayed mode, and does nothing otherwise. When the graph is next shown, the direction arrives in `GraphSettings`. `FileGraphBoard.show` compares it with the direction of the layout it holds and, if they differ, opens with the rule for a graph never shown: `{ open: around }`, where `around` is the tab's current selection that `FileViews` already passes. A saved state is opened the same way (D4).
 
 **Shown.** `FileGraphBoard.setDirection(direction)` lays out again and calls `GraphCanvas.turn(scene, anchor)`. The anchor is the first that the new layout holds:
 
@@ -69,13 +71,17 @@ The scope-change motion cannot be reused as it is. Turning swaps x and y, so a c
 1. Keeps the zoom `k`. It computes the new translation so that the anchor's new card centre lands on the screen point where its old centre was, if that point was inside the canvas, and on the canvas centre otherwise. It applies the translation at once, without a glide.
 2. Calls `beginMotion` and `runMotion` with each old position shifted by the anchor's displacement, `from' = from − anchorOld + anchorNew`. On screen, every card then starts where it was and turns to its place around the still anchor. `graphMotion.ts` gains an optional `offset` for this. Reduced motion and the 400-card limit stay where they are, inside `graphMotion.ts`.
 
-Cards new to the drawn window fade in, and cards that leave it fade out, as in a change of scope.
+A turn removes no one from the layout, so `beginMotion` would find no card to fade out, and `show()` drops every old element outside the new drawn window at once (`graphCanvas.ts:231-236`). `turn` therefore keeps each card drawn before but not after as a moving element, gliding to its new place and removed when the motion ends. Cards new to the drawn window fade in, as in a change of scope.
+
+Where the anchor was out of view, no card's old screen place can be kept, so `turn` centres on the anchor and shows the turned graph at once, without motion.
+
+The board updates its own direction before it calls `turn`. `apply()` reports the view synchronously (`graphCanvas.ts:621-624`), so the first view saved after a turn carries the new direction.
 
 ### D6. The Direction button and its menu
 
 `zoomControls` takes an optional `direction` action and makes a `gedcom-fg-direction` button after Fit, with the same classes. The existing CSS sizes it and hides it on a phone with the search open; no new CSS is needed. `GraphCanvas.setDirection(direction)` sets its icon and `aria-label` (`overview.direction`, e.g. «Direction: Top to bottom»).
 
-The menu travels down the existing host chain. `FileViewsHost`, `FileGraphHost` and `GraphCanvasOptions` each gain `menu(items, at)` and `directionChosen(direction)`, next to `setIcon`. GedcomView implements `menu` with Obsidian's `Menu`, as `chooseValues` does: `setChecked`, then `showAtPosition` at the button's bottom-left with `button.ownerDocument`, so the menu opens in a popout window too. The harness implements `menu` as a plain list of buttons. Its `directionChosen` re-shows the board in the new direction, so the Playwright specs can turn the graph. The harness also takes a `direction` mount option. `harness/icons.ts` gains the four arrows.
+The menu travels down the existing host chain. `FileViewsHost`, `FileGraphHost` and `GraphCanvasOptions` each gain `menu(items, at)` and `directionChosen(direction)`, next to `setIcon`. GedcomView implements `menu` with Obsidian's `Menu`, as `chooseValues` does: `setChecked`, then `showAtPosition` at the button's bottom-left with `button.ownerDocument`, so the menu opens in a popout window too. The harness implements `menu` as a plain list of buttons. Its `directionChosen` calls `board.setDirection` in `harness/fileGraph.ts` and `views.setDirection` in `harness/fileViews.ts`, the same path as the plugin, so the Playwright specs exercise the anchored turn and not the opening rule. The harness also takes a `direction` mount option. `harness/icons.ts` gains the four arrows.
 
 The icons are Lucide's `arrow-down-from-line`, `arrow-up-from-line`, `arrow-right-from-line` and `arrow-left-from-line`. Each shows the line the oldest generation stands on and the way the generations run.
 

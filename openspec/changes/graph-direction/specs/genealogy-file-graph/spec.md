@@ -43,12 +43,14 @@ branch shown, the selection and the search's query and matches; the step through
 the matches SHALL start over, as after a change of scope. One person SHALL anchor
 the turn, the first of these that the new layout shows: the selected person, the
 person whose branch is shown, the person whose card was nearest the centre of
-the view. The anchor's card SHALL stay where it was on the screen if it was in
-view, and SHALL be brought to the centre otherwise. The other cards that are
-drawn before and after SHALL turn around it, gliding from their old places to
-their new ones, and the lines and nodes SHALL fade in after them, under the
-limits of a change of scope: at once for a reader who asks for reduced motion,
-and at once where more than 400 cards are drawn before or after.
+the view. Where the anchor's card was in view, it SHALL stay where it was on the
+screen, and the other cards that are drawn before or after SHALL turn around it,
+gliding from their old places on the screen to their new ones, while the lines
+and nodes fade in after them; a card that ends outside the drawn area SHALL be
+seen gliding out before it goes. The motion SHALL keep the limits of a change of
+scope: none for a reader who asks for reduced motion, and none where more than
+400 cards are drawn before or after. Where the anchor's card was out of view,
+the turned graph SHALL be shown at once, centred on it, with no card moving.
 
 A graph that is not shown when the direction changes — in a tab in another mode,
 behind another tab, or saved with the workspace — SHALL be laid out in the new

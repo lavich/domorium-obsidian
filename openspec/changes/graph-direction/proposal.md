@@ -44,7 +44,7 @@ None.
 
 - A direction per tab or per file. One value serves every graph; a per-tab override can follow later if it is missed.
 - Turning the person's tree in the record detail (`genealogy-record-tree`), the timeline or the list.
-- Changing how the layout orders, places or routes anything. The family layout already guarantees the same order, crossings and overlaps in all four directions.
+- Changing how the layout orders, places or routes anything. The family layout already guarantees the same order, crossings and overlaps in all four directions within the same work cap.
 - Turning the text on a card. Cards stay upright and the same size in every direction.
 - Choosing a default from the app's language, for example right to left for Arabic or Hebrew. The default is top to bottom for everyone.
 - The CHANGELOG entry, which the release PR adds.
