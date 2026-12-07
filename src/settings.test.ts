@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { resetLanguage, setLanguage } from "./i18n";
 import {
+  graphDirectionOptions,
   recordPreviewOptions,
   settingDefinitions,
 } from "./settingDefinitions";
@@ -20,6 +21,7 @@ describe("GEDCOM settings", () => {
       lastMode: "graph",
       genealogyInterface: true,
       openPanelsOnSelect: true,
+      graphDirection: "TB",
     });
   });
 
@@ -34,6 +36,7 @@ describe("GEDCOM settings", () => {
         lastMode: "timeline",
         genealogyInterface: true,
         openPanelsOnSelect: false,
+        graphDirection: "RL",
       }),
       "a trigger the reader chose outlives a change of default",
     ).toEqual({
@@ -45,6 +48,7 @@ describe("GEDCOM settings", () => {
       lastMode: "timeline",
       genealogyInterface: true,
       openPanelsOnSelect: false,
+      graphDirection: "RL",
     });
   });
 
@@ -65,6 +69,7 @@ describe("GEDCOM settings", () => {
       lastMode: "graph",
       genealogyInterface: true,
       openPanelsOnSelect: true,
+      graphDirection: "TB",
     });
   });
 
@@ -121,6 +126,19 @@ describe("GEDCOM settings", () => {
     expect(changedSetting("openPanelsOnSelect", "no")).toBeNull();
   });
 
+  it("runs the graph from top to bottom for a settings file without a direction, and ignores an unknown one", () => {
+    expect(parseSettings({ diagnostics: true }).graphDirection).toBe("TB");
+    expect(parseSettings({ graphDirection: "diagonal" }).graphDirection).toBe("TB");
+    for (const direction of ["TB", "BT", "LR", "RL"] as const) {
+      expect(parseSettings({ graphDirection: direction }).graphDirection).toBe(direction);
+    }
+  });
+
+  it("accepts a change of the graph's direction only as one of the four", () => {
+    expect(changedSetting("graphDirection", "LR")).toEqual({ graphDirection: "LR" });
+    expect(changedSetting("graphDirection", "up")).toBeNull();
+  });
+
   it("leaves the web off for a settings file written before it existed", () => {
     expect(
       parseSettings({
@@ -151,6 +169,16 @@ describe("GEDCOM settings", () => {
           type: "toggle",
           key: "openPanelsOnSelect",
           defaultValue: true,
+        },
+      },
+      {
+        name: "Graph direction",
+        desc: "The way the generations run in the graph of the genealogy interface. The button beside the graph's zoom changes the same value.",
+        control: {
+          type: "dropdown",
+          key: "graphDirection",
+          options: graphDirectionOptions(),
+          defaultValue: "TB",
         },
       },
       {
@@ -197,9 +225,16 @@ describe("GEDCOM settings", () => {
 
   it("speaks the reader's language when Obsidian asks for the definitions", () => {
     setLanguage("ru");
-    const [, panels, second] = settingDefinitions();
+    const [, panels, direction, second] = settingDefinitions();
 
     expect(panels?.name).toBe("Открывать карточку записи при выборе");
+    expect(direction?.name).toBe("Направление графа");
+    expect(graphDirectionOptions()).toEqual({
+      TB: "Сверху вниз",
+      BT: "Снизу вверх",
+      LR: "Слева направо",
+      RL: "Справа налево",
+    });
     expect(second?.name).toBe("Диагностика");
     expect(second?.desc).toMatch(/GEDCOM/);
     expect(recordPreviewOptions().off).toBe("Никогда");

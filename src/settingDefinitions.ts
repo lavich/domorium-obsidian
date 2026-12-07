@@ -1,7 +1,7 @@
 import type { SettingDropdownControl, SettingToggleControl } from "obsidian";
 
 import { t } from "./i18n";
-import { DEFAULT_SETTINGS, type GedcomSettings } from "./settingsData";
+import { DEFAULT_SETTINGS, GRAPH_DIRECTIONS, type GedcomSettings, type GraphDirection } from "./settingsData";
 
 type SettingKey = keyof GedcomSettings;
 
@@ -18,6 +18,12 @@ export function recordPreviewOptions(): Record<string, string> {
     hover: t("previewOption.hover"),
     off: t("previewOption.off"),
   };
+}
+
+export function graphDirectionOptions(): Record<GraphDirection, string> {
+  return Object.fromEntries(
+    GRAPH_DIRECTIONS.map((direction) => [direction, t(`graphDirection.${direction}`)]),
+  ) as Record<GraphDirection, string>;
 }
 
 export function settingDefinitions(): GedcomSettingDefinition[] {
@@ -38,6 +44,16 @@ export function settingDefinitions(): GedcomSettingDefinition[] {
         type: "toggle",
         key: "openPanelsOnSelect",
         defaultValue: DEFAULT_SETTINGS.openPanelsOnSelect,
+      },
+    },
+    {
+      name: t("setting.graphDirection.name"),
+      desc: t("setting.graphDirection.desc"),
+      control: {
+        type: "dropdown",
+        key: "graphDirection",
+        options: graphDirectionOptions(),
+        defaultValue: DEFAULT_SETTINGS.graphDirection,
       },
     },
     {
