@@ -205,3 +205,38 @@ describe("a change of scope", () => {
     expect(document.body.contains(leaving ?? null)).toBe(false);
   });
 });
+
+describe("a turn", () => {
+  const family = (direction: "TB" | "LR"): FileGraphLayout =>
+    layoutGraph(
+      {
+        cards: people(["a", "b", "c1", "c2"]),
+        families: [{ id: "f", spouses: ["a", "b"], children: ["c1", "c2"], year: null }],
+        focus: null,
+      },
+      undefined,
+      direction,
+    );
+
+  it("starts every card where it stood beside the anchor, so the anchor stays and the others turn around it", () => {
+    stubAnimate();
+    const [then, now] = [family("TB"), family("LR")];
+    const [was, is] = [then.card.get("a"), now.card.get("a")];
+    const offset = { x: (is?.x ?? 0) - (was?.x ?? 0), y: (is?.y ?? 0) - (was?.y ?? 0) };
+    const motion = beginMotion(document, then, drawn(then), now, offset);
+    const next = drawn(now);
+    if (!motion) {
+      throw new Error("no motion");
+    }
+    runMotion(motion, next, now);
+    const of = (id: string) => played.find((one) => one.element === [...next].find(([held]) => held.id === id)?.[1]);
+
+    expect(of("a")).toBeUndefined();
+    const [from, to] = [then.card.get("c1"), now.card.get("c1")];
+    expect(of("c1")?.keyframes.transform).toEqual([
+      `translate(${(from?.x ?? 0) + offset.x}px, ${(from?.y ?? 0) + offset.y}px)`,
+      `translate(${to?.x}px, ${to?.y}px)`,
+    ]);
+    expect(motion.ghosts).toEqual([]);
+  });
+});

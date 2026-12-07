@@ -1,8 +1,8 @@
 import { plural, t } from "../i18n";
 import { cardShape, nameMeasure, svg } from "./cardRender";
-import { floatingDock, HoverDelay, placeInside, prefersReducedMotion, zoomControls } from "./dom";
-import type { FileGraphLayout, GraphCard, Point } from "./fileGraph";
-import { beginMotion, runMotion } from "./graphMotion";
+import { floatingDock, HoverDelay, placeInside, prefersReducedMotion, putIcon, zoomControls, type MenuChoice } from "./dom";
+import type { Direction, FileGraphLayout, GraphCard, Point } from "./fileGraph";
+import { beginMotion, runMotion, type Motion } from "./graphMotion";
 import { GraphInput } from "./graphInput";
 import { buildItems, type Item } from "./sceneItems";
 
@@ -13,6 +13,16 @@ const MARGIN = 20;
 const BUTTON_STEP = 1.2;
 const GLIDE_MS = 400;
 const GLIDE_REACH = 2.5;
+
+export const DIRECTIONS: readonly Direction[] = ["TB", "BT", "LR", "RL"];
+
+/** The line the oldest generation stands on, and the way the others run from it. */
+export const DIRECTION_ICONS: Record<Direction, string> = {
+  TB: "arrow-down-from-line",
+  BT: "arrow-up-from-line",
+  LR: "arrow-right-from-line",
+  RL: "arrow-left-from-line",
+};
 
 /** Where the view looks: the graph point at the centre of the canvas, and the scale. */
 export interface GraphView {
@@ -80,6 +90,10 @@ export type Opening =
 export interface GraphCanvasOptions {
   /** Obsidian's; where none is handed in, the buttons carry a sign. */
   setIcon?(element: HTMLElement, icon: string): void;
+  /** Opens a menu of `choices` under `at`; where none is handed in, the Direction button does nothing. */
+  menu?(choices: MenuChoice[], at: HTMLElement): void;
+  /** The reader chose another direction from the Direction button. */
+  directionChosen?(direction: Direction): void;
 }
 
 /** The cards a family joins, each lit with the others: spouses with spouses and children, children with parents. */
@@ -147,6 +161,10 @@ export class GraphCanvas {
   readonly dock: HTMLElement;
   private readonly measureName: (text: string) => number;
   private readonly input: GraphInput;
+  private direction: Direction = "TB";
+  private readonly directionButton: HTMLElement | null;
+  /** Cards drawn before a turn, kept drawn wherever they end so that each is seen turning. */
+  private travelling: ReadonlySet<string> = new Set();
 
   /** The canvas joins `root` where it stands; its tooltip and popover are placed inside `root`. */
   constructor(
@@ -181,11 +199,14 @@ export class GraphCanvas {
       },
     });
     this.dock = floatingDock(this.el, "gedcom-fg");
-    zoomControls(this.dock, "gedcom-fg", this.options.setIcon && ((element, icon) => this.options.setIcon?.(element, icon)), {
+    const controls = zoomControls(this.dock, "gedcom-fg", this.options.setIcon && ((element, icon) => this.options.setIcon?.(element, icon)), {
       out: () => this.zoomBy(1 / BUTTON_STEP),
       in: () => this.zoomBy(BUTTON_STEP),
       fit: () => this.fit(),
+      direction: (button) => this.openDirections(button),
     });
+    this.directionButton = controls.querySelector<HTMLElement>(".gedcom-fg-direction");
+    this.setDirection("TB");
     this.svgEl = svg(this.doc, "svg", "gedcom-fg-svg");
     this.viewEl = svg(this.doc, "g", "gedcom-fg-view");
     this.linesEl = svg(this.doc, "g", "gedcom-fg-lines");
@@ -209,11 +230,95 @@ export class GraphCanvas {
     if (opening) {
       this.pending = opening;
     }
+    const motion = opening && "centre" in opening ? beginMotion(this.doc, this.layout, this.drawn, scene.layout) : null;
+    this.replace(scene, motion, () => this.settle());
+  }
+
+  /**
+   * Draws the scene of a layout turned to another direction around `anchor`, at
+   * the same zoom: its card stays on the screen where it was, the others turning
+   * around it, or is brought to the centre, at once, where it was out of view.
+   */
+  turn(scene: CanvasScene, anchor: string | undefined): void {
+    const at = this.transform;
+    const before = anchor === undefined ? undefined : this.layout?.card.get(anchor);
+    const after = anchor === undefined ? undefined : scene.layout.card.get(anchor);
+    if (!at || !before || !after || this.size.width <= 0) {
+      this.show(scene, { open: anchor });
+      return;
+    }
+    const centre = (card: GraphCard): Point => [card.x + card.width / 2, card.y + card.height / 2];
+    const [bx, by] = centre(before);
+    const [ax, ay] = centre(after);
+    const [sx, sy] = [at.x + bx * at.k, at.y + by * at.k];
+    const inView = sx >= 0 && sx <= this.size.width && sy >= 0 && sy <= this.size.height;
+    const [tx, ty] = inView ? [sx, sy] : [this.size.width / 2, this.size.height / 2];
+    const motion = inView ? beginMotion(this.doc, this.layout, this.drawn, scene.layout, { x: ax - bx, y: ay - by }) : null;
+    this.pending = null;
+    this.travelling = new Set(motion?.from.keys());
+    try {
+      this.replace(scene, motion, () => this.apply({ x: tx - ax * at.k, y: ty - ay * at.k, k: at.k }));
+    } finally {
+      this.travelling = new Set();
+    }
+  }
+
+  /** The direction the Direction button names and checks. */
+  setDirection(direction: Direction): void {
+    this.direction = direction;
+    const button = this.directionButton;
+    if (!button) {
+      return;
+    }
+    button.empty();
+    putIcon(button, DIRECTION_ICONS[direction], this.options.setIcon && ((element, icon) => this.options.setIcon?.(element, icon)));
+    button.setAttribute("aria-label", t("overview.direction", { direction: t(`graphDirection.${direction}`) }));
+  }
+
+  selectedId(): string | null {
+    return this.selected;
+  }
+
+  /** The person whose card is nearest the point at the centre of the view. */
+  nearestToCentre(): string | undefined {
+    const layout = this.layout;
+    const view = this.view();
+    if (!layout || !view) {
+      return undefined;
+    }
+    let nearest: string | undefined;
+    let distance = Infinity;
+    for (const card of layout.cards) {
+      const apart = Math.hypot(card.x + card.width / 2 - view.x, card.y + card.height / 2 - view.y);
+      if (apart < distance) {
+        distance = apart;
+        nearest = card.id;
+      }
+    }
+    return nearest;
+  }
+
+  private openDirections(button: HTMLElement): void {
+    this.options.menu?.(
+      DIRECTIONS.map((direction) => ({
+        title: t(`graphDirection.${direction}`),
+        icon: DIRECTION_ICONS[direction],
+        checked: direction === this.direction,
+        run: () => {
+          if (direction !== this.direction) {
+            this.options.directionChosen?.(direction);
+          }
+        },
+      })),
+      button,
+    );
+  }
+
+  private replace(scene: CanvasScene, motion: Motion | null, place: () => void): void {
     const active = this.doc.activeElement;
     const kept = active && this.el.contains(active)
       ? { id: this.personAt(active), pill: active.hasAttribute("data-branch") }
       : null;
-    const motion = opening && "centre" in opening ? beginMotion(this.doc, this.layout, this.drawn, scene.layout) : null;
     this.scene = scene;
     this.layout = scene.layout;
     this.markSelectedIds();
@@ -241,7 +346,7 @@ export class GraphCanvas {
       this.highlighted = null;
     }
     this.setQuery(this.query);
-    this.settle();
+    place();
     this.redrawIfNeeded();
     if (motion) {
       runMotion(motion, this.drawn, scene.layout);
@@ -321,6 +426,7 @@ export class GraphCanvas {
     this.drawnWindow = range;
     const inRange = (item: Item): boolean =>
       item === focused ||
+      (item.kind === "card" && this.travelling.has(item.id)) ||
       (item.right >= range.left && item.left <= range.right && item.bottom >= range.top && item.top <= range.bottom);
     this.place(this.lineItems, this.linesEl, inRange, far);
     this.place(this.placedItems, this.itemsEl, inRange, far);

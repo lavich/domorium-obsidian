@@ -27,14 +27,16 @@ const at = ({ x, y }: { x: number; y: number }): string => `translate(${x}px, ${
 /**
  * Called before a new scope replaces what is drawn: notes where the cards drawn
  * now stand and keeps the elements of those that will not be in the new layout.
- * Returns null where nothing is to move: reduced motion, no animation in the
- * browser, nothing drawn, or too many cards drawn.
+ * `offset` moves where they are noted as standing, as a turn does, whose view is
+ * moved by as much at once. Returns null where nothing is to move: reduced
+ * motion, no animation in the browser, nothing drawn, or too many cards drawn.
  */
 export function beginMotion(
   doc: Document,
   was: FileGraphLayout | null,
   drawn: ReadonlyMap<Item, SVGElement>,
   next: FileGraphLayout,
+  offset: { x: number; y: number } = { x: 0, y: 0 },
 ): Motion | null {
   if (!was || !canAnimate(doc)) {
     return null;
@@ -46,7 +48,7 @@ export function beginMotion(
     if (!card) {
       continue;
     }
-    from.set(item.id, { x: card.x, y: card.y });
+    from.set(item.id, { x: card.x + offset.x, y: card.y + offset.y });
     if (!next.card.has(item.id)) {
       ghosts.push(element);
     }
