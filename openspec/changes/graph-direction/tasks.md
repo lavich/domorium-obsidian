@@ -26,7 +26,7 @@
 
 ## 5. Browser specs and documentation
 
-- [ ] 5.1 Extend `tests/fileGraph.spec.ts`. Cover:
+- [x] 5.1 Extend `tests/fileGraph.spec.ts`. Cover:
   - the Direction button after Fit, its label naming *Top to bottom* by default;
   - the menu with the current direction checked;
   - *Left to right*: Eugène's card left of Pierre's, Pierre's above Marie's, cards the same size;
@@ -37,8 +37,8 @@
   - `.gedcom-fg-direction` in the size check of the box's buttons, and hidden on a phone with the search open.
 
   Verify with `npm run test:browser`
-- [ ] 5.2 Describe the Direction button, its menu and the **Graph direction** setting in `docs/usage.md`, and mention them in the overview in `README.md`. Verify by reading both
+- [x] 5.2 Describe the Direction button, its menu and the **Graph direction** setting in `docs/usage.md`, and mention them in the overview in `README.md`. Verify by reading both
 
 ## 6. Verification
 
-- [ ] 6.1 Run `npm run openspec:validate`, `npm run check` and `npm run test:browser`, each exiting 0
+- [x] 6.1 Run `npm run openspec:validate`, `npm run check` and `npm run test:browser`, each exiting 0

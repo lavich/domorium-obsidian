@@ -111,3 +111,11 @@ Every `CARD.width` listed in Context becomes the card's own width. `NAME_WIDTH` 
 No migration. A missing `graphDirection` reads as `"TB"`, and a saved view without a `direction` as one taken from top to bottom. Rolling back drops the setting, which the older `parseSettings` ignores.
 
 After the change is archived, the Purpose of `openspec/specs/genealogy-file-graph/spec.md` reads "generations in the direction the reader chooses" instead of "generations from top to bottom". That is part of the archive PR, not of this one.
+
+## Implementation
+
+- **The board needs to know whether it is in sight.** `FileGraphBoard.setDirection(direction, inSight)` takes the answer from `FileViews.displayed()`. A graph that is the shown mode but out of sight, behind another tab, is laid out at once with `{ open: selected }` and applied when it next has a size, rather than waiting for the next `show()`, which a tab brought to the front does not always call.
+- **The direction icons live in `desk/dom.ts`** (`DIRECTION_ICONS`), beside the signs the buttons fall back on, so the canvas and the commands share one table. The four values come from `GRAPH_DIRECTIONS` in `settingsData.ts` everywhere; the canvas has no list of its own.
+- **`FileViews.showGraph` records its memory before it shows the board.** The opening of a turned graph reports its view synchronously, and recording afterwards overwrote that report with a memory without a direction.
+- **The harness** gained `harness/menu.ts`, a stand-in for Obsidian's `Menu`, and `window.tab.turn()`, which applies a direction as the plugin does after a change of settings.
+- **Task 4.5 is left for a check in Obsidian.** Whether the four `arrow-*-from-line` icons exist in the Lucide that Obsidian 1.8.7 ships cannot be checked outside the app. It is listed in the PR's test plan.

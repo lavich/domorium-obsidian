@@ -46,6 +46,8 @@ declare global {
       openSearch(): void;
       resized(): void;
       setHidden(hidden: boolean): void;
+      /** As the plugin applies a direction chosen in its settings. */
+      turn(direction: Direction): void;
     };
   }
 }
@@ -112,6 +114,11 @@ function showMode(next: Mode): void {
   draw();
 }
 
+function turn(chosen: Direction): void {
+  direction = chosen;
+  views?.setDirection(chosen);
+}
+
 function mount(options: TabOptions): void {
   setLanguage(options.language ?? "en");
   touch = options.touch ?? false;
@@ -151,10 +158,7 @@ function mount(options: TabOptions): void {
     coarsePointer: () => touch,
     graphDirection: () => direction,
     menu: stubMenu,
-    directionChosen: (chosen) => {
-      direction = chosen;
-      views?.setDirection(chosen);
-    },
+    directionChosen: turn,
   });
   window.tab.views = views;
   draw();
@@ -192,4 +196,5 @@ window.tab = {
   setHidden: (hidden) => {
     element("leaf").toggle(!hidden);
   },
+  turn,
 };

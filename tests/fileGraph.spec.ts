@@ -312,6 +312,82 @@ test.describe("the graph of a file", () => {
   });
 });
 
+test.describe("turning the graph", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+  });
+
+  const direction = (page: Page) => page.locator(".gedcom-fg-direction");
+  const settled = (page: Page) => expect.poll(() => page.evaluate(() => document.getAnimations().length)).toBe(0);
+  const choose = async (page: Page, title: string) => {
+    await direction(page).click();
+    await page.locator(".harness-menu .menu-item", { hasText: title }).click();
+    await settled(page);
+  };
+
+  test("offers the four directions after Fit, the current one checked, and turns the generations into columns", async ({ page }) => {
+    await mountGraph(page);
+    const before = await card(page, "@I1@").boundingBox();
+
+    await expect(page.locator(".gedcom-fg-fit + .gedcom-fg-direction")).toHaveCount(1);
+    await expect(direction(page)).toHaveAttribute("aria-label", "Direction: Top to bottom");
+    await direction(page).click();
+    await expect(page.locator(".harness-menu .menu-item")).toHaveText(["Top to bottom", "Bottom to top", "Left to right", "Right to left"]);
+    await expect(page.locator('.harness-menu [aria-checked="true"]')).toHaveText("Top to bottom");
+    await page.locator(".harness-menu .menu-item", { hasText: "Left to right" }).click();
+    await settled(page);
+
+    await expect(direction(page)).toHaveAttribute("aria-label", "Direction: Left to right");
+    const [eugene, pierre, marie] = await Promise.all(["@I9@", "@I2@", "@I1@"].map((xref) => card(page, xref).boundingBox()));
+    expect(eugene?.x ?? NaN).toBeLessThan(pierre?.x ?? NaN);
+    expect(pierre?.y ?? NaN).toBeLessThan(marie?.y ?? NaN);
+    expect(marie?.width).toBeCloseTo(before?.width ?? NaN, 0);
+    expect(marie?.height).toBeCloseTo(before?.height ?? NaN, 0);
+    expect(await page.evaluate(() => window.graph.calls.directions)).toEqual(["LR"]);
+  });
+
+  test("draws the eleven lines of the file in each direction", async ({ page }) => {
+    for (const each of ["TB", "BT", "LR", "RL"] as const) {
+      await mountGraph(page, { direction: each });
+      await expect(page.locator(".gedcom-fg-line"), each).toHaveCount(11);
+      await expect(page.locator(".gedcom-fg-person"), each).toHaveCount(17);
+    }
+  });
+
+  test("keeps the selected Marie's card where it stood on the screen, while the others turn around it", async ({ page }) => {
+    await mountGraph(page, { around: "@I1@" });
+    await page.locator(".gedcom-fg-zoom-in").click();
+    await settled(page);
+    await page.evaluate(() => window.graph.board?.select("@I1@", false));
+    const marie = '.gedcom-fg-person[data-p="@I1@"] .gedcom-fg-card-bg';
+    const was = await centreOf(page, marie);
+    const eve = await centreOf(page, '.gedcom-fg-person[data-p="@I13@"] .gedcom-fg-card-bg');
+
+    await direction(page).click();
+    await page.locator(".harness-menu .menu-item", { hasText: "Right to left" }).click();
+    expect(await page.evaluate(() => document.getAnimations().length)).toBeGreaterThan(0);
+    await settled(page);
+
+    const is = await centreOf(page, marie);
+    expect(Math.abs(is.x - was.x)).toBeLessThan(1.5);
+    expect(Math.abs(is.y - was.y)).toBeLessThan(1.5);
+    expect(await centreOf(page, '.gedcom-fg-person[data-p="@I13@"] .gedcom-fg-card-bg')).not.toEqual(eve);
+    await expect(person(page, "@I1@")).toHaveClass(/is-selected/);
+  });
+
+  test("keeps the search's matches through a turn", async ({ page }) => {
+    await mountGraph(page);
+    await page.locator(".gedcom-fg-find-toggle").click();
+    await page.locator(".gedcom-fg-search").fill("joliot");
+    await page.locator(".gedcom-fg-find-next").click();
+    await expect(page.locator(".gedcom-fg-find-count")).toHaveText("1 / 4");
+
+    await choose(page, "Bottom to top");
+    await expect(page.locator(".gedcom-fg-find-count")).toHaveText("4 matches");
+    await expect(page.locator(".gedcom-fg-person:not(.is-dim)")).toHaveCount(4);
+  });
+});
+
 test.describe("the glide of the graph to a match", () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1400, height: 900 });
@@ -432,7 +508,7 @@ for (const viewport of [{ width: 1400, height: 900 }, { width: 390, height: 844 
           const rect = (document.querySelector(selector) as Element).getBoundingClientRect();
           return [Math.round(rect.width), Math.round(rect.height)];
         };
-        return [`.gedcom-${p}-find-toggle`, `.gedcom-${p}-zoom-out`, `.gedcom-${p}-zoom-in`, `.gedcom-${p}-fit`].map(size);
+        return [`.gedcom-${p}-find-toggle`, `.gedcom-${p}-zoom-out`, `.gedcom-${p}-zoom-in`, `.gedcom-${p}-fit`, `.gedcom-${p}-direction`].map(size);
       }, "fg");
       expect(new Set(sizes.map((one) => one.join("x"))).size).toBe(1);
       expect(sizes[0]?.[0]).toBe(phone ? 44 : 28);
