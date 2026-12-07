@@ -16,6 +16,7 @@ import {
   type FileGraphLayout,
   type GraphCard,
 } from "./fileGraph";
+import type { Direction } from "./familyLayout/types";
 
 const WHOLE = {};
 
@@ -144,6 +145,39 @@ describe("the layout of curie.ged", () => {
     expect(toIrene?.points.at(-1)).toEqual([at(layout, "@I12@").x + CARD.width / 2, at(layout, "@I12@").y]);
     expect(toIrene?.points[1]?.[0]).toBe(layout.node.get("@F3@")?.x);
     expect(toIrene?.points[1]?.[1]).toBeGreaterThan(at(layout, "@I1@").y + CARD.height);
+  });
+});
+
+describe("the four directions of curie.ged", () => {
+  const generations = (layout: FileGraphLayout, direction: Direction): string[][] => {
+    const along = direction === "LR" || direction === "RL" ? (card: GraphCard) => card.y : (card: GraphCard) => card.x;
+    const rows = new Map<number, GraphCard[]>();
+    for (const card of layout.cards) {
+      rows.set(card.row, [...(rows.get(card.row) ?? []), card]);
+    }
+    return [...rows.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([, cards]) => [...cards].sort((a, b) => along(a) - along(b)).map((card) => card.id));
+  };
+  const upright = layoutFileGraph(curie(), WHOLE);
+
+  it("keeps each generation's people, their order, the card's size and the eleven lines in every direction", () => {
+    for (const direction of ["TB", "BT", "LR", "RL"] as const) {
+      const layout = layoutFileGraph(curie(), WHOLE, undefined, direction);
+
+      expect(layout.direction, direction).toBe(direction);
+      expect(generations(layout, direction), direction).toEqual(generations(upright, "TB"));
+      expect(layout.cards.every((card) => card.width === CARD.width && card.height === CARD.height), direction).toBe(true);
+      expect(layout.lines, direction).toHaveLength(11);
+      expect(layout.crossings, direction).toBe(0);
+    }
+  });
+
+  it("stands the oldest generation in the leftmost column from left to right", () => {
+    const layout = layoutFileGraph(curie(), WHOLE, undefined, "LR");
+
+    expect(at(layout, "@I9@").x).toBeLessThan(at(layout, "@I2@").x);
+    expect(at(layout, "@I2@").y).toBeLessThan(at(layout, "@I1@").y);
   });
 });
 
@@ -615,6 +649,17 @@ describe("the layouts held for a model", () => {
       fileGraphOf(model, { focus: "@I12@" }),
     );
     expect(fileGraphOf(curie(), WHOLE)).not.toBe(whole);
+  });
+
+  it("holds a layout for each direction apart", () => {
+    const model = curie();
+    const down = fileGraphOf(model, WHOLE, "TB");
+    const across = fileGraphOf(model, WHOLE, "LR");
+
+    expect(across).not.toBe(down);
+    expect(across.direction).toBe("LR");
+    expect(fileGraphOf(model, WHOLE, "TB")).toBe(down);
+    expect(fileGraphOf(model, WHOLE, "LR")).toBe(across);
   });
 
   it("keeps the four last asked for", () => {

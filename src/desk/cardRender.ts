@@ -4,7 +4,8 @@ import { yearText } from "./labels";
 import type { CanvasCard, CanvasFamily } from "./graphCanvas";
 
 const NAME_ROOM = 22;
-const NAME_WIDTH = CARD.width - 2 * 6;
+const NAME_INSET = 6;
+const nameWidth = (cardWidth: number): number => cardWidth - 2 * NAME_INSET;
 const SVG = "http://www.w3.org/2000/svg";
 
 export function svg<K extends keyof SVGElementTagNameMap>(
@@ -84,7 +85,7 @@ export function nameMeasure(root: HTMLElement): (text: string) => number {
       }
     }
     if (!context) {
-      return (Array.from(text).length * NAME_WIDTH) / NAME_ROOM;
+      return (Array.from(text).length * nameWidth(CARD.width)) / NAME_ROOM;
     }
     const known = widths.get(text);
     if (known !== undefined) {
@@ -105,7 +106,7 @@ export interface CardMarks {
 }
 
 export function cardShape(doc: Document, placed: GraphCard, shown: CanvasCard, far: boolean, marks: CardMarks): SVGElement {
-  const { id, x, y, height } = placed;
+  const { id, x, y, width, height } = placed;
   const { name, years } = shown;
   const group = svg(doc, "g", "gedcom-fg-person", {
     "data-p": id,
@@ -123,14 +124,14 @@ export function cardShape(doc: Document, placed: GraphCard, shown: CanvasCard, f
     "data-card": id,
     "aria-label": years ? `${name}, ${years}` : name,
   });
-  card.append(svg(doc, "rect", "gedcom-fg-card-bg", { width: CARD.width, height, rx: 7 }));
+  card.append(svg(doc, "rect", "gedcom-fg-card-bg", { width, height, rx: 7 }));
   group.append(card);
   if (far) {
     return group;
   }
   const line = (cls: string, at: number, content: string): void => {
-    const written = svg(doc, "text", cls, { x: CARD.width / 2, y: at, "text-anchor": "middle" });
-    written.textContent = fitText(content, NAME_WIDTH, marks.measure);
+    const written = svg(doc, "text", cls, { x: width / 2, y: at, "text-anchor": "middle" });
+    written.textContent = fitText(content, nameWidth(width), marks.measure);
     card.append(written);
   };
   if (shown.given && shown.surname) {
@@ -151,10 +152,10 @@ export function cardShape(doc: Document, placed: GraphCard, shown: CanvasCard, f
     "aria-pressed": String(shown.focus === true),
     "aria-label": t("fileGraph.branchOf", { name }),
   });
-  const label = svg(doc, "text", null, { x: CARD.width - 29, y: height - 9, "text-anchor": "middle" });
+  const label = svg(doc, "text", null, { x: width - 29, y: height - 9, "text-anchor": "middle" });
   label.textContent = t("overview.branch");
   pill.append(
-    svg(doc, "rect", null, { x: CARD.width - 54, y: height - 20, width: 50, height: 15, rx: 7.5 }),
+    svg(doc, "rect", null, { x: width - 54, y: height - 20, width: 50, height: 15, rx: 7.5 }),
     label,
   );
   group.append(pill);

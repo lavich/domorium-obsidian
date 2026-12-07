@@ -1,7 +1,7 @@
 import { plural, t } from "../i18n";
 import { cardShape, nameMeasure, svg } from "./cardRender";
 import { floatingDock, HoverDelay, placeInside, prefersReducedMotion, zoomControls } from "./dom";
-import { CARD, type FileGraphLayout, type GraphCard, type Point } from "./fileGraph";
+import type { FileGraphLayout, GraphCard, Point } from "./fileGraph";
 import { beginMotion, runMotion } from "./graphMotion";
 import { GraphInput } from "./graphInput";
 import { buildItems, type Item } from "./sceneItems";
@@ -526,7 +526,7 @@ export class GraphCanvas {
     }
     this.apply(
       {
-        x: this.size.width / 2 - (card.x + CARD.width / 2) * k,
+        x: this.size.width / 2 - (card.x + card.width / 2) * k,
         y: this.size.height / 2 - (card.y + card.height / 2) * k,
         k,
       },
@@ -576,7 +576,7 @@ export class GraphCanvas {
     if (!layout || !from) {
       return false;
     }
-    const centre = (card: GraphCard): Point => [card.x + CARD.width / 2, card.y + card.height / 2];
+    const centre = (card: GraphCard): Point => [card.x + card.width / 2, card.y + card.height / 2];
     const [fx, fy] = centre(from);
     const room = (k: number): [number, number] => [(this.size.width - 2 * MARGIN) / k, (this.size.height - 2 * MARGIN) / k];
     const [w, h] = room(ZOOM.readable);
@@ -588,10 +588,10 @@ export class GraphCanvas {
         continue;
       }
       const [x, y] = centre(card);
-      if (Math.abs(x - fx) + CARD.width / 2 <= w / 2 && Math.abs(y - fy) + card.height / 2 <= h / 2) {
+      if (Math.abs(x - fx) + card.width / 2 <= w / 2 && Math.abs(y - fy) + card.height / 2 <= h / 2) {
         return this.centreOn(id, ZOOM.readable);
       }
-      const apart = Math.abs(x - fx);
+      const apart = Math.hypot(x - fx, y - fy);
       if (apart < distance) {
         distance = apart;
         nearest = card;
@@ -601,7 +601,7 @@ export class GraphCanvas {
       return false;
     }
     const [nx, ny] = centre(nearest);
-    const span = Math.abs(nx - fx) + CARD.width;
+    const span = Math.abs(nx - fx) + (from.width + nearest.width) / 2;
     const tall = Math.abs(ny - fy) + (from.height + nearest.height) / 2;
     const k = Math.max(
       ZOOM.far,

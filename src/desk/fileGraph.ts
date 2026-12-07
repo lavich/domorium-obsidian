@@ -1,7 +1,7 @@
 import type { BranchScope } from "./branchScope";
 import { runLayout } from "./familyLayout/engine";
 import type { FileTimeline } from "./fileTimeline";
-import type { FileGraphLayout, GraphInput } from "./familyLayout/types";
+import type { Direction, FileGraphLayout, GraphInput } from "./familyLayout/types";
 
 export { CARD, LANE, ROW_GAP, SWEEPS } from "./familyLayout/types";
 export { countCrossings } from "./familyLayout/crossings";
@@ -14,6 +14,7 @@ export type {
   GraphInputFamily,
   GraphLine,
   GraphNode,
+  Direction,
   NodeKind,
   Point,
 } from "./familyLayout/types";
@@ -50,8 +51,9 @@ export function layoutFileGraph(
   model: FileTimeline,
   scope: BranchScope,
   clock: () => number = () => performance.now(),
+  direction: Direction = "TB",
 ): FileGraphLayout {
-  return layoutGraph(graphInputOf(model, scope), clock);
+  return layoutGraph(graphInputOf(model, scope), clock, direction);
 }
 
 function bornOf(model: FileTimeline, xref: string): { born?: number } {
@@ -59,20 +61,25 @@ function bornOf(model: FileTimeline, xref: string): { born?: number } {
   return born === undefined ? {} : { born };
 }
 
-export function layoutGraph(input: GraphInput, clock: () => number = () => performance.now()): FileGraphLayout {
-  return runLayout(input, {}, clock);
+export function layoutGraph(
+  input: GraphInput,
+  clock: () => number = () => performance.now(),
+  direction: Direction = "TB",
+): FileGraphLayout {
+  return runLayout(input, { direction }, clock);
 }
 
 const LAYOUTS_HELD = 4;
 const held = new WeakMap<FileTimeline, { key: string; layout: FileGraphLayout }[]>();
 
-/** The last few layouts of a model, so going back and forth between a branch and the whole file costs nothing. */
-export function fileGraphOf(model: FileTimeline, scope: BranchScope): FileGraphLayout {
-  const key =
+/** The last few layouts of a model, so going back and forth between a branch and the whole file, or between two directions, costs nothing. */
+export function fileGraphOf(model: FileTimeline, scope: BranchScope, direction: Direction = "TB"): FileGraphLayout {
+  const focus =
     scope.focus !== undefined && model.people.has(scope.focus) ? scope.focus : "";
+  const key = `${direction}:${focus}`;
   const list = held.get(model) ?? [];
   const found = list.find((one) => one.key === key);
-  const layout = found?.layout ?? layoutFileGraph(model, scope);
+  const layout = found?.layout ?? layoutFileGraph(model, scope, undefined, direction);
   held.set(model, [{ key, layout }, ...list.filter((one) => one !== found)].slice(0, LAYOUTS_HELD));
   return layout;
 }
