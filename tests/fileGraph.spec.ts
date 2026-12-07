@@ -358,9 +358,13 @@ test.describe("turning the graph", () => {
     await mountGraph(page, { around: "@I1@" });
     await page.locator(".gedcom-fg-zoom-in").click();
     await settled(page);
-    await page.evaluate(() => window.graph.board?.select("@I1@", false));
+    await page.evaluate(() => {
+      window.graph.board?.select("@I1@", false);
+      window.graph.board?.panBy(250, -120);
+    });
     const marie = '.gedcom-fg-person[data-p="@I1@"] .gedcom-fg-card-bg';
     const was = await centreOf(page, marie);
+    const k = await zoom(page);
     const eve = await centreOf(page, '.gedcom-fg-person[data-p="@I13@"] .gedcom-fg-card-bg');
 
     await direction(page).click();
@@ -369,6 +373,7 @@ test.describe("turning the graph", () => {
     await settled(page);
 
     const is = await centreOf(page, marie);
+    expect(await zoom(page)).toBeCloseTo(k, 6);
     expect(Math.abs(is.x - was.x)).toBeLessThan(1.5);
     expect(Math.abs(is.y - was.y)).toBeLessThan(1.5);
     expect(await centreOf(page, '.gedcom-fg-person[data-p="@I13@"] .gedcom-fg-card-bg')).not.toEqual(eve);

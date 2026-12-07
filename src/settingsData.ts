@@ -108,3 +108,15 @@ export function parseSettings(data: unknown): GedcomSettings {
       : DEFAULT_SETTINGS.graphDirection,
   };
 }
+
+/**
+ * Whether a change of settings asks for a new editor state, which drops the undo
+ * history. A view's copy of `lastMode` lags the plugin's, which a mode chosen in
+ * any tab moves without telling the views, so it never counts.
+ */
+export function refreshesEditor(before: GedcomSettings, after: GedcomSettings): boolean {
+  const changed = (Object.keys(after) as (keyof GedcomSettings)[]).filter(
+    (key) => key !== "lastMode" && before[key] !== after[key],
+  );
+  return !changed.includes("graphDirection") || changed.some((key) => key !== "graphDirection");
+}

@@ -22,7 +22,7 @@
 - [x] 4.2 Add the Direction button to `zoomControls` in `src/desk/dom.ts` after Fit, with the class `gedcom-fg-direction`. Update the button list expected in `src/desk/fileGraphView.test.ts` (now Zoom out, Zoom in, Fit, Direction). Verify with `npm run test`
 - [x] 4.3 Add the four commands `turn-gedcom-graph-tb|bt|lr|rl` to `src/commands.ts`, with `menu: false`, available only in Graph mode and running `host.directionChosen`. Add `directionChosen` to `CommandHost`, to `commandHost()` in `src/main.ts` and to the `host()` stub in `src/commands.test.ts`, and expect the commands offered in Graph mode only, each choosing its direction. Verify with `npm run test`
 - [x] 4.4 In `harness/fileGraph.ts` and `harness/fileViews.ts`, take a `direction` mount option, implement `menu` as a list of buttons, and turn from `directionChosen` with `board.setDirection` and `views.setDirection`. Add the four arrow icons to `harness/icons.ts`. Make `GraphSettings.direction`, `menu`, `directionChosen` and `graphDirection` required. Verify with `npm run typecheck`
-- [ ] 4.5 In the demo vault on Obsidian 1.8.7, check that `getIcon("arrow-down-from-line")` and the other three exist, falling back to the plain arrows if not. Verify by recording the result in the PR's test plan
+- [x] 4.5 In the demo vault on Obsidian 1.8.7, check that `getIcon("arrow-down-from-line")` and the other three exist, falling back to the plain arrows if not. Verify by recording the result in the PR's test plan
 
 ## 5. Browser specs and documentation
 

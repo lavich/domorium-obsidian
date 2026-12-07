@@ -3,7 +3,7 @@ import { GRAPH_DIRECTIONS } from "../settingsData";
 import { cardShape, nameMeasure, svg } from "./cardRender";
 import { DIRECTION_ICONS, floatingDock, HoverDelay, placeInside, prefersReducedMotion, putIcon, zoomControls, type MenuChoice } from "./dom";
 import type { Direction, FileGraphLayout, GraphCard, Point } from "./fileGraph";
-import { beginMotion, runMotion, type Motion } from "./graphMotion";
+import { beginMotion, MOVE, runMotion, type Motion } from "./graphMotion";
 import { GraphInput } from "./graphInput";
 import { buildItems, type Item } from "./sceneItems";
 
@@ -14,7 +14,6 @@ const MARGIN = 20;
 const BUTTON_STEP = 1.2;
 const GLIDE_MS = 400;
 const GLIDE_REACH = 2.5;
-
 
 /** Where the view looks: the graph point at the centre of the canvas, and the scale. */
 export interface GraphView {
@@ -157,6 +156,7 @@ export class GraphCanvas {
   private readonly directionButton: HTMLElement | null;
   /** Cards drawn before a turn, kept drawn wherever they end so that each is seen turning. */
   private travelling: ReadonlySet<string> = new Set();
+  private travelTimer: number | null = null;
 
   /** The canvas joins `root` where it stands; its tooltip and popover are placed inside `root`. */
   constructor(
@@ -232,6 +232,8 @@ export class GraphCanvas {
    * around it, or is brought to the centre, at once, where it was out of view.
    */
   turn(scene: CanvasScene, anchor: string | undefined): void {
+    this.stopGlide();
+    this.endTravel(false);
     const at = this.transform;
     const before = anchor === undefined ? undefined : this.layout?.card.get(anchor);
     const after = anchor === undefined ? undefined : scene.layout.card.get(anchor);
@@ -248,10 +250,36 @@ export class GraphCanvas {
     const motion = inView ? beginMotion(this.doc, this.layout, this.drawn, scene.layout, { x: ax - bx, y: ay - by }) : null;
     this.pending = null;
     this.travelling = new Set(motion?.from.keys());
-    try {
-      this.replace(scene, motion, () => this.apply({ x: tx - ax * at.k, y: ty - ay * at.k, k: at.k }));
-    } finally {
+    this.replace(scene, motion, () => this.apply({ x: tx - ax * at.k, y: ty - ay * at.k, k: at.k }));
+    if (motion) {
+      this.travelTimer = (this.doc.defaultView ?? window).setTimeout(() => this.endTravel(true), MOVE.ms);
+    } else {
       this.travelling = new Set();
+    }
+  }
+
+  /**
+   * Forgets the canvas's size, so the opening last handed in waits for the next
+   * real one: a graph laid out while its tab is hidden keeps the size it had
+   * before, which a resize meanwhile has made wrong.
+   */
+  waitForSize(): void {
+    this.size = { width: 0, height: 0 };
+  }
+
+  /** Lets the cards kept drawn for a turn go, drawing again for the window in view. */
+  private endTravel(redraw: boolean): void {
+    if (this.travelTimer !== null) {
+      (this.doc.defaultView ?? window).clearTimeout(this.travelTimer);
+      this.travelTimer = null;
+    }
+    if (this.travelling.size === 0) {
+      return;
+    }
+    this.travelling = new Set();
+    const inView = redraw ? this.windowOf() : null;
+    if (inView) {
+      this.draw(inView);
     }
   }
 
@@ -307,6 +335,7 @@ export class GraphCanvas {
   }
 
   private replace(scene: CanvasScene, motion: Motion | null, place: () => void): void {
+    this.hideTip();
     const active = this.doc.activeElement;
     const kept = active && this.el.contains(active)
       ? { id: this.personAt(active), pill: active.hasAttribute("data-branch") }

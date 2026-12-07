@@ -6,7 +6,7 @@ import {
   recordPreviewOptions,
   settingDefinitions,
 } from "./settingDefinitions";
-import { changedSetting, DEFAULT_SETTINGS, parseSettings } from "./settingsData";
+import { changedSetting, DEFAULT_SETTINGS, parseSettings, refreshesEditor } from "./settingsData";
 
 afterEach(resetLanguage);
 
@@ -137,6 +137,15 @@ describe("GEDCOM settings", () => {
   it("accepts a change of the graph's direction only as one of the four", () => {
     expect(changedSetting("graphDirection", "LR")).toEqual({ graphDirection: "LR" });
     expect(changedSetting("graphDirection", "up")).toBeNull();
+  });
+
+  it("leaves the editor be when only the direction changed, though a mode chosen since moved the last mode", () => {
+    const before = { ...DEFAULT_SETTINGS, lastMode: "graph" as const };
+
+    expect(refreshesEditor(before, { ...before, lastMode: "source", graphDirection: "LR" })).toBe(false);
+    expect(refreshesEditor(before, { ...before, graphDirection: "LR" })).toBe(false);
+    expect(refreshesEditor(before, { ...before, diagnostics: false, graphDirection: "LR" })).toBe(true);
+    expect(refreshesEditor(before, { ...before })).toBe(true);
   });
 
   it("leaves the web off for a settings file written before it existed", () => {

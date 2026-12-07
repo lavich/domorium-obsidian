@@ -193,9 +193,11 @@ bottom**, **Bottom to top**, **Left to right** and **Right to left**, the oldest
 generation at the start, and the four **Graph direction** commands do the same
 from the palette. The choice is one value for every graph, kept with the plugin
 settings, where **Graph direction** shows and changes it too. Turning keeps the
-branch, the selection and the search, and keeps one card where it stood on the
-screen — the selected person, else the person whose branch is shown, else the card
-nearest the centre — while the others turn around it. Cards keep their size and
+branch, the selection, the zoom and the search's matches, though stepping through
+them starts over. One card keeps its place on the screen — the selected person,
+else the person whose branch is shown, else the card nearest the centre — while
+the others turn around it; where that card was out of view, the turned graph is
+shown at once, centred on it. Cards keep their size and
 stay upright; where the graph runs sideways, a husband stands above his wife. A
 graph that was not on screen, in a tab in another mode or after a restart, opens
 in the new direction as a graph shown for the first time.

@@ -126,6 +126,7 @@ export class FileGraphBoard {
     }
     if (!inSight) {
       this.turnTo(direction);
+      this.canvas.waitForSize();
       this.relayout({ open: this.canvas.selectedId() ?? undefined });
       this.find.refresh();
       return;

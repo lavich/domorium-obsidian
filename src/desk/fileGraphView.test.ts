@@ -6,7 +6,9 @@ import { curieIndex, indexOf } from "../testing/curie";
 import { installObsidianDom } from "../testing/obsidianDom";
 import { HOVER_DELAY } from "./dom";
 import type { BranchScope } from "./branchScope";
+import { generated } from "../../tests/generated";
 import { CARD, fileGraphOf, type Direction } from "./fileGraph";
+import { MOVE } from "./graphMotion";
 import { fileTimelineOf, type FileTimeline } from "./fileTimeline";
 import { GraphCanvas, type CanvasScene } from "./graphCanvas";
 import {
@@ -1301,6 +1303,7 @@ describe("turning the graph", () => {
     const model = curie();
     const drawn = zoomedOn(model, "@I1@");
     drawn.select("@I1@", false);
+    drawn.panBy(250, -120);
     const before = drawn.view();
     const was = onScreen(before, centreOf(model, "@I1@"));
 
@@ -1382,6 +1385,26 @@ describe("turning the graph", () => {
     expect(drawnPeople()).toHaveLength(17);
     expect(drawn.view()?.k).toBeLessThan(ZOOM.fit + 1e-9);
     expect(directionButton()?.getAttribute("aria-label")).toBe("Direction: Left to right");
+  });
+
+  it("lets the cards kept drawn for the turn go once they have moved", async () => {
+    vi.spyOn(window.Element.prototype, "animate").mockImplementation(() => ({ onfinish: null }) as unknown as Animation);
+    const model = fileTimelineOf(indexOf(generated(2000)));
+    const drawn = board(model, { around: "@I1@" });
+    drawn.zoomBy(4);
+    drawn.select("@I1@", false);
+    drawn.setDirection("LR", true);
+    const during = drawnPeople().length;
+    const other = document.body.createDiv();
+    const fresh = new FileGraphBoard(other, host satisfies FileGraphHost);
+    fresh.show(model, { scope: WHOLE, direction: "LR", view: drawn.view() ?? { x: 0, y: 0, k: 1 } });
+    fresh.resized(WIDE);
+    const settled = other.querySelectorAll(".gedcom-fg-person").length;
+
+    expect(during).toBeGreaterThan(settled);
+    await new Promise((resolve) => setTimeout(resolve, MOVE.ms + 50));
+    expect(drawnPeople()).toHaveLength(settled);
+    vi.restoreAllMocks();
   });
 
   it("reads the direction of a saved view, and ignores an unknown one", () => {

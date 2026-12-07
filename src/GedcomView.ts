@@ -50,7 +50,7 @@ import { hoverDelay, previewGesture } from "./editor/previewGesture";
 import { carryCursor } from "./editor/reload";
 import { recordEntries, type GedcomRecord } from "./editor/records";
 import { plural, t } from "./i18n";
-import { DESK_MODES, type GedcomSettings, type GraphDirection } from "./settingsData";
+import { DESK_MODES, refreshesEditor, type GedcomSettings, type GraphDirection } from "./settingsData";
 import {
   offsetFromPosition,
   parseEphemeralState,
@@ -363,8 +363,7 @@ export class GedcomView extends TextFileView implements CardTab {
     const interfaceChanged =
       settings.genealogyInterface !== previous.genealogyInterface;
     this.settings = settings;
-    // A new editor state drops the undo history, so a turn of the graph alone leaves the editor be.
-    if (!onlyGraphDirectionChanged(previous, settings)) {
+    if (refreshesEditor(previous, settings)) {
       this.refresh();
     }
     if (settings.graphDirection !== previous.graphDirection) {
@@ -1048,9 +1047,4 @@ export class GedcomView extends TextFileView implements CardTab {
       new Notice(t("notice.unsafeFileLink"));
     }
   }
-}
-
-function onlyGraphDirectionChanged(before: GedcomSettings, after: GedcomSettings): boolean {
-  const changed = (Object.keys(after) as (keyof GedcomSettings)[]).filter((key) => before[key] !== after[key]);
-  return changed.length > 0 && changed.every((key) => key === "graphDirection");
 }
