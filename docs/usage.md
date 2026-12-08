@@ -1,4 +1,4 @@
-# Using GEDCOM for Obsidian
+# Using Domorium for Obsidian
 
 The full guide to the plugin. The [README](../README.md) is the overview.
 

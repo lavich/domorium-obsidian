@@ -74,7 +74,7 @@ Undecided:
 
 ## Brand Commitments
 
-- Plugin id `domorium`, display name **Gedcom**; part of Domorium, which ships
+- Plugin id `domorium`, display name **Domorium**; part of Domorium, which ships
   the same language support to VS Code, JetBrains and the browser.
 - The plugin's own icon; the sidebar panel is named **Domorium**.
 - Fits Obsidian: built on Obsidian's own CSS variables and themes.

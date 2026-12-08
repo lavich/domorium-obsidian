@@ -1,4 +1,4 @@
-# GEDCOM for Obsidian
+# Domorium for Obsidian
 
 [![release](https://img.shields.io/github/v/release/lavich/domorium-obsidian)](https://github.com/lavich/domorium-obsidian/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
