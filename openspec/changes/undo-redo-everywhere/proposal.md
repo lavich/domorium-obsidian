@@ -12,10 +12,11 @@ The user's decisions, in their words and by date:
 The proposed scope:
 
 - **Undo** and **Redo** take back and replay the changes of the tab's file in every mode of a GEDCOM tab and from its record card, through the one history the tab already keeps for its text: a change made in the card, typed in Source or, later, made by moving a card, is undone the same way wherever the reader is.
-- **Keys.** Mod+Z undoes and Mod+Shift+Z redoes, and Ctrl+Y redoes on Windows and Linux, in Graph, Timeline and List modes and in the record card, except while the focus is in a text field, where the keys keep their usual meaning for the field. In Source mode the editor handles them as it does now.
+- **Keys.** Mod+Z undoes and Mod+Shift+Z redoes, and Ctrl+Y redoes on Windows and Linux, in Graph, Timeline and List modes and in the record card, except while the focus is in a text field holding something typed and not yet written, where the keys keep their usual meaning for the field. In Source mode the editor handles them as it does now.
 - **Buttons.** Two header actions, **Undo** and **Redo**, stand at the left of the mode control in the header of every GEDCOM tab, on desktop and on a phone, in every mode, disabled while there is nothing to undo or redo.
-- **Commands.** **Undo the last change to the file** and **Redo the last change to the file**, available while the active GEDCOM tab has something to undo or redo, with no hotkey assigned by default.
-- After an undo or a redo the graph, timeline, list and card show the file as it now reads, and assistive technology is told what happened.
+- **Commands.** **Undo the last change to the file** and **Redo the last change to the file**, available while the active GEDCOM tab, or the tab whose record card has the focus, has something to undo or redo, with no hotkey assigned by default.
+- After an undo or a redo the graph, timeline, list and card show the file as it now reads at once, and assistive technology is told what happened.
+- **Only the reader's changes are undone.** A change taken from disk — saved by another tab, synced, edited elsewhere — and the paths rewritten after a medium is renamed are no longer steps of the history; today an undo in Source after a reload brings the old text back over the outside change. Changing a setting no longer empties the history.
 
 **This repository or upstream.** This repository: the tab's editor and its history, the header, the card and the commands are here. `@codemirror/commands`, which provides the history, is already a dependency and is shared with `@domorium/codemirror` at runtime. Nothing upstream changes.
 
@@ -27,7 +28,7 @@ None.
 
 ### Modified Capabilities
 
-- `genealogy-view`: a new requirement, *Undo and redo in every mode*, covers the keys, the header actions, the commands, the record card, a text field, and what is shown after an undo.
+- `genealogy-view`: a new requirement, *Undo and redo in every mode*, covers the keys, the header actions, the commands, the record card, a text field, what is undone and what is not, and what is shown after an undo; *Nothing a reader does in a tab or the card writes to the file* gains its exceptions, the card's edits and an undo or redo.
 - `genealogy-record-edit`: *Every change is one step of the file's history* takes back a change by one undo in any mode, not only in Source.
 
 ## Non-goals
@@ -41,7 +42,9 @@ None.
 
 ## Impact
 
-- `src/GedcomView.ts`: `undo()`, `redo()`, `canUndo()`, `canRedo()` over the tab's `EditorView` with `undo`, `redo`, `undoDepth`, `redoDepth` from `@codemirror/commands`; two header actions kept in step with the history by an update listener; a keyboard scope while the tab is active and not in Source mode.
+- `src/editor/history.ts` (new): the history helpers, the smallest change of a reload, and the routing of a key.
+- `src/GedcomView.ts`: `undo()`, `redo()`, `canUndo()`, `canRedo()`; two header actions kept in step with the history; one keyboard scope while the tab is active, parent of the search scope; reloads and `followMove` kept out of the history; the history kept across `refresh()`.
+- `src/editor/searchScope.ts`: the search scope's parent.
 - `src/desk/DeskViews.ts`: the record card routes the keys to the tab it follows.
 - `src/commands.ts`, `src/main.ts`: the two commands.
 - `src/i18n/en.json`, `src/i18n/ru.json`: the actions, the commands and the announcements.

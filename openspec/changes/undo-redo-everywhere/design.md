@@ -6,7 +6,11 @@ See proposal.md for why. What the code offers today:
 - The keymap answers only while the editor has the focus, which it has in Source mode alone; in the other modes the editor is hidden and Mod+Z reaches nothing.
 - Header actions are added with `addAction`, each new one standing to the left of the last: the mode buttons are added in reverse (`src/desk/deskState.ts:128`, `GedcomView.ts:214-222`).
 - An `EditorView.updateListener` already reacts to every change of the document (`GedcomView.ts:986-991`).
-- `refresh()` and `setViewData` replace the editor's state (`GedcomView.ts:248,278,388`), which empties the history: after a settings change or a reload from disk there is nothing to undo. This is today's behaviour in Source too.
+- Card writes dispatch with `userEvent: "input.gedcom"`, which CodeMirror's joining rule `/^(input\.type|delete)($|\.)/` does not match (`node_modules/@codemirror/commands/dist/index.js:471,485`), so each write is already its own undo step.
+- `refresh()` (`GedcomView.ts:383-389`, called by every setting that refreshes the editor, including the in-view "always allow remote images", `settingsData.ts:117-121`, `main.ts:461-464`) and `clear()` replace the editor's state, which empties the history without firing the update listener (`:384`).
+- `setViewData(data, false)` — a reload of the same file from disk, after another tab saved it, a sync or another program — replaces the whole text in one ordinary transaction (`GedcomView.ts:250-261`). That transaction is a history step: today, undo in Source after such a reload brings back the old text and saves it over the outside change.
+- After a medium is renamed or moved in the vault, `followMove` rewrites its paths through `applyWorkspaceEdit` (`GedcomView.ts:570-583`, `main.ts:95-108`), which is also a history step.
+- A card write settles at once through `wrote()`/`settle()` (`GedcomView.ts:801-807,848`); any other change waits for the 300 ms `announceEdit` debounce (`:154,990`).
 - The tab pushes an Obsidian `Scope` for the search keys while it is active (`GedcomView.ts:676-686`).
 - The record card is a view of its own in the sidebar and reaches its tab through `host.followed()` (`src/desk/DeskViews.ts:13,60`).
 
@@ -19,7 +23,7 @@ See proposal.md for why. What the code offers today:
 
 **Non-Goals:**
 
-- Keeping the history across `refresh()` and `setViewData`. It is emptied there today, in Source as well; a settings change that empties it is rare and visible as disabled actions.
+- Keeping the history across a different file loaded into the tab (`setViewData(data, true)`) or `clear()`: that is another document.
 
 ## Decisions
 
@@ -29,9 +33,17 @@ A new `src/editor/history.ts` holds the parts that need no Obsidian: `undoIn(vie
 
 *Alternative:* a stack of the plugin's own, recording each `WorkspaceEdit`. Rejected: it would not see text typed in Source, and two stacks over one text would disagree.
 
-### The keys come from a scope while the tab is active outside Source
+### Only the reader's changes enter the history
 
-While the tab is the active view and its mode is not Source, it pushes a `Scope` holding Mod+Z, Mod+Shift+Z and, off macOS, Ctrl+Y (`Platform.isMacOS`), with the same push and pop helpers as the search scope. A handler does nothing, and lets the key through, when the event's target is an `input`, a `textarea` or an editable element, so a text field keeps its own undo. In Source mode no scope is pushed and the editor's own keymap answers, as now.
+- **A reload from disk** is written as the smallest change between the old and the new text (common prefix and suffix, the middle replaced) with `Transaction.addToHistory.of(false)`. CodeMirror then maps the earlier steps through it, so the reader's own steps outside the changed span still undo, and the outside change itself is never undone. A whole-text replace with that flag would leave no earlier step usable, which is why the change is the smallest one.
+- **A medium's paths rewritten by `followMove`** are dispatched with `addToHistory.of(false)` too.
+- **`refresh()` keeps the history**: it serialises the state with `state.toJSON({ history: historyField })` and restores it with `EditorState.fromJSON(json, config, { history: historyField })`, so a setting no longer empties it.
+
+### The keys come from one tab scope
+
+The tab owns one `Scope` (parent `app.scope`), pushed while the tab is the active view, whatever its mode; it holds Mod+Z, Mod+Shift+Z (matching `event.key` `"z"` and `"Z"`) and, off macOS, Ctrl+Y (`Platform.isMacOS`). A handler returns `true` — lets the key through — in Source mode, so the editor's own keymap answers there, and when the event's target is a text field holding something typed and not yet written (`isTextTarget` plus the card's own "dirty" mark); otherwise it undoes or redoes. The search scope's parent becomes the tab scope, so an open search panel does not hide the undo keys.
+
+The record card's view registers the same keys on its own `scope` (an Obsidian `View` property since 1.5.7) and routes them to `host.followed()`, with the same exception. Which tab a key goes to is a pure function in `src/editor/history.ts`, so it is testable without Obsidian.
 
 The record card's view registers the same three keys on its own scope and routes them to `host.followed()`, with the same exception for text fields.
 
@@ -39,11 +51,15 @@ The record card's view registers the same three keys on its own scope and routes
 
 ### The header actions follow the history
 
-After the mode buttons, the tab adds **Redo** and then **Undo**, so that they stand at the left of the mode control in that order. They are always shown, whatever the **Genealogy interface** setting. The update listener sets their `aria-disabled` and a disabled class from `canUndo()`/`canRedo()` on every update, and after `setState`. Icons: Obsidian's `undo-2` and `redo-2`.
+After the mode buttons, the tab adds **Redo** and then **Undo**, so that they stand at the left of the mode control in that order. They are always shown, whatever the **Genealogy interface** setting. The update listener sets their `aria-disabled` and a disabled class from `canUndo()`/`canRedo()` on every update, and the tab sets them again after every `editor.setState`, which fires no update. The callback checks `canUndo()`/`canRedo()` itself, so a disabled action does nothing. Icons: Obsidian's `undo-2` and `redo-2`.
+
+### An undo settles at once
+
+`undo()` and `redo()` call `settle()` after dispatching, as a card write does, so the graph, list and card redraw at once and a card edit right after an undo is not refused as stale. Where the undo removed the element that had the focus, the focus moves to the tab's content.
 
 ### Commands
 
-`undo-gedcom-change` and `redo-gedcom-change` in `src/commands.ts`, each with `checkCallback` returning `canUndo()`/`canRedo()` of the active GEDCOM tab, no default hotkey.
+`undo-gedcom-change` and `redo-gedcom-change` in `src/commands.ts`, each with `checkCallback` returning `canUndo()`/`canRedo()` of the active GEDCOM tab, or, while the record card is the active view, of the tab it follows; no default hotkey.
 
 ### The announcement
 
@@ -53,7 +69,8 @@ The tab has no live region of its own today (the record card, the list and the s
 
 - [The `undo-2`/`redo-2` icons may not exist in the Lucide set of Obsidian 1.8.7] → check in the demo vault on 1.8.7 and fall back to `undo`/`redo`.
 - [A scope's Mod+Z could shadow a hotkey the reader bound to Mod+Z in another plugin] → the scope is pushed only while a GEDCOM tab outside Source is active, which is where Mod+Z means nothing today.
-- [The history is emptied by a settings change] → stated above; unchanged behaviour.
+- [The smallest diff of a reload can still cover one of the reader's steps, which then cannot be undone] → CodeMirror drops a step its mapping cannot carry; the reader's other steps still undo. Stated in the spec as "where that change left them in place".
+- [Six header actions and Obsidian's own may overflow a narrow phone header] → checked at phone width in 6.1.
 
 ## Migration Plan
 
