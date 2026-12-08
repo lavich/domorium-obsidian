@@ -28,8 +28,8 @@ The graph SHALL still be moved:
 - by the wheel and the trackpad as the requirement on moving about the graph says.
 
 While a person's card has the keyboard focus in the graph of the whole file, an arrow
-key SHALL move that card a quarter of a slot along the generations or a quarter of a
-generation step across them, as the graph is drawn, and a whole slot or step with Shift;
+key SHALL move that card a quarter of a unit of the arrangement in the arrow's direction,
+as the graph is drawn, and a whole unit with Shift;
 the moves SHALL be written as one move when no arrow has been pressed for 700
 milliseconds, the card SHALL keep the focus, and assistive technology SHALL be told the
 card was moved.
@@ -40,8 +40,8 @@ an arrangement. **Reset arrangement** SHALL also be a command, available while t
 GEDCOM tab is in Graph mode and its file holds an arrangement.
 
 #### Scenario: Moving a card
-- **WHEN** the reader presses on Irène's card, drags it two slots to the right and one generation step down, and releases it
-- **THEN** Irène's card stands two slots to the right and one generation step below where it was, every other card stands where it stood, a line still joins her to her parents' family, and Irène is not selected
+- **WHEN** the reader presses on Irène's card, drags it two units to the right and one unit down, and releases it
+- **THEN** Irène's card stands two units to the right and one unit below where it was, every other card stands where it stood, a line still joins her to her parents' family, and Irène is not selected
 
 #### Scenario: Into another generation
 - **WHEN** the reader drags the card of a person the file ties to no family up into the row of Marie's parents
@@ -56,7 +56,7 @@ GEDCOM tab is in Graph mode and its file holds an arrangement.
 - **THEN** the graph moves, no card moves, Marie is not selected, and the file is byte for byte what it was
 
 #### Scenario: Moving a node
-- **WHEN** the reader drags the node between Pierre and Marie down by half a generation step
+- **WHEN** the reader drags the node between Pierre and Marie down by half a unit
 - **THEN** the node stands there, Pierre's and Marie's cards stand where they stood, and the lines to Irène and Ève leave the node from its new place
 
 #### Scenario: Two fingers on a card
@@ -69,7 +69,7 @@ GEDCOM tab is in Graph mode and its file holds an arrangement.
 
 #### Scenario: By the keyboard
 - **WHEN** Irène's card has the focus in a graph running from top to bottom, and the reader presses the right arrow four times and waits
-- **THEN** Irène's card stands one slot further along her generation, the file changed once, and Irène's card still has the focus
+- **THEN** Irène's card stands one unit further to the right, the file changed once, and Irène's card still has the focus
 
 #### Scenario: In a branch
 - **WHEN** the reader chooses Marie's branch and drags from Irène's card

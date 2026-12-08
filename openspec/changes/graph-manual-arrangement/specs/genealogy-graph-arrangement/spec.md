@@ -49,14 +49,16 @@ the same arrangement without this plugin:
 - `_POS` SHALL hold two numbers separated by one space, `x y`, each written with at
   most two digits after the point, no exponent and no `-0`.
 - `0 0` SHALL be the origin all places share; only their differences carry meaning.
-- `x` SHALL run along a generation, in slots, increasing toward the end of a row: a
-  slot is the card's extent along a row and the gap between neighbouring cards.
-- `y` SHALL run across the generations, in generation steps, increasing toward the
-  younger generations: a step is the card's extent across rows and the gap between
-  rows.
-- The direction the graph is drawn in SHALL NOT be written. A program SHALL obtain its
-  own places by multiplying `x` by its own slot and `y` by its own step, and turns them
-  as it draws.
+- `x` SHALL run along the generations, increasing toward the end of a row, and `y`
+  across them, increasing toward the younger generations, both in one abstract unit, so
+  that the places keep their proportions: a distance of 1 is the same length in either
+  direction. Nothing about generations SHALL be written in the places.
+- A program SHALL obtain its own places by multiplying `x` and `y` by one coefficient of
+  its own choosing, taken from the size of its cards; this plugin takes the width of a
+  card and the gap to its neighbour in a row, drawn from top to bottom, as 1, and uses
+  that coefficient in every direction.
+- The direction the graph is drawn in SHALL NOT be written; a program turns the places as
+  it draws.
 - A person with no `_CARD` SHALL be placed by the reading program as it sees fit; a
   `_CARD` of no person of the file SHALL be ignored. A family with no `_FAM` has its node
   where the reading program puts it; a `_FAM` gives the centre of its node.
@@ -66,12 +68,12 @@ The declaration of the tag SHALL name `https://domorium.com/gedcom/layout`, wher
 form is described.
 
 #### Scenario: Another card size
-- **WHEN** a program whose rows hold cards 200 wide with a gap of 40, in rows 80 high with a gap of 60, reads `2 _POS 3.25 -1.5`
-- **THEN** it draws the centre of that card 780 toward the end of the row from the origin and 210 toward the older generations
+- **WHEN** a program that takes 240 as its coefficient reads `2 _POS 3.25 -1.5`
+- **THEN** it draws the centre of that card 780 toward the end of the row from the origin and 360 toward the older generations
 
 #### Scenario: Turned, the same record
 - **WHEN** the reader turns the graph of an arranged file from top to bottom to left to right
-- **THEN** the file is byte for byte what it was, and every card keeps its place, read along the turned axes, in the plugin's own slot and step for that direction
+- **THEN** the file is byte for byte what it was, and the picture is the same picture turned, every distance between cards kept
 
 ### Requirement: The record is written where it does least to the file
 
@@ -135,8 +137,8 @@ While the file holds a layout record of a version the plugin knows, every card t
 to, even where it overlaps another card, and SHALL NOT be moved by the graph: neither an
 edit of the file nor a change of scope nor turning the graph moves it. A card that has no
 `_CARD` — a person added since the record was written — SHALL be placed by the graph
-among the cards of the whole file, in a branch as well, clear of every other card, beside a spouse that has a place where there is one, else in
-the generation step of the person's generation nearest to the place between their
+among the cards of the whole file, in a branch as well, clear of every other card, beside a spouse that has a place where there is one, else level with
+the nearest placed card of the person's generation, nearest to the place between their
 parents, else nearest to their children, else after the last card of their generation; the
 same file SHALL give the same places, and each write of the record SHALL write such a card
 at the place it is drawn at, so that a later move does not shift it. A card SHALL keep its
@@ -164,8 +166,8 @@ absent, and the next write SHALL write those people afresh and leave those nodes
 - **THEN** the added person stands where they stood before the move, and the record now gives their place
 
 #### Scenario: A person in no family
-- **WHEN** the reader moves the card of a person the file ties to no family three generation steps above the root
-- **THEN** that card's `_POS` reads `x -3` for the slot `x` it was moved to, and the card stands there whenever the graph is shown
+- **WHEN** the reader moves the card of a person the file ties to no family three units above the origin
+- **THEN** that card's `_POS` reads `x -3` for the `x` it was moved to, and the card stands there whenever the graph is shown
 
 #### Scenario: A malformed place
 - **WHEN** a `_POS` reads `left`
@@ -220,7 +222,7 @@ SHALL be read as any other edit of the file is.
 
 #### Scenario: The record edited by hand
 - **WHEN** the reader changes Irène's `_POS` from `1.5 1` to `-2 1` in Source and returns to Graph mode
-- **THEN** Irène's card stands three and a half slots nearer the start of her row than before
+- **THEN** Irène's card stands three and a half units nearer the start of her row than before
 
 ### Requirement: Renaming a person keeps their place
 

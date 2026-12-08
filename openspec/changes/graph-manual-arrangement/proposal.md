@@ -10,6 +10,7 @@ The user's decisions, in their words and by date:
 - 2026-12-08: «да, оформи OpenSpec-изменение на первые два этапа» — moving cards, then keeping the arrangement in the file.
 - 2026-12-08: «если у человека нет еще связи с деревом, то он может быть в любом поколении - поэтому я хочу отключить все правила которые ограничивают перемещение карточек из-за поколений» — a card is moved freely, into any generation or between generations.
 - 2026-12-08: «было бы удобно хранить координаты относительные, в условных единицах, а потом вычислять абсолютные по размерам карточек - и тогда в другой программе это будет доступно» — places in units of card slots and generation steps from a fixed origin.
+- 2026-12-08, on the units: «не надо мне шаг поколений учитывать и по горизонтали и вертикали относительные абстрактные координаты, а не шаги поколений пусть будет» — one abstract unit on both axes, with no generation step; a program scales both by one coefficient from its card size.
 - 2026-12-08, choosing what the file holds and its form: «Все карточки всегда»; «_POS x y + _VERS».
 - 2026-12-08: «можно сделать так, чтобы не было отдельного режима для редактирования? управление как в фигме сделать» — no Arrange mode; with it: on a touch screen «Как в Фигме на iPad» (one finger on a card moves it, on the background moves the graph, two fingers always move the graph); the wheel keeps zooming («Оставить зум»); in a branch a drag on a card moves the graph («Двигает граф»).
 - 2026-12-08, after the plan's review: «Стоят на месте, как в Фигме» — moving one card moves no other; and for the rename gap upstream, «Issue upstream + временно в плагине».
@@ -20,7 +21,7 @@ The proposed scope:
 - **Moving a card.** In the graph of the whole file, a drag that begins on a person's card — mouse, pen or one finger — moves that card freely, into any generation or between them. Only that card moves; its family's node and lines follow it. Escape puts it back. A press that does not move is a click or a tap, as now.
 - **Moving a family node.** A drag on a family's node moves the node alone; its place is written. Its menu puts it back between the spouses.
 - **Moving the graph.** A drag on the background, two fingers anywhere, the middle mouse button or Space held anywhere, and in a branch a drag on a card. The wheel and the trackpad behave as now.
-- **The keyboard.** Arrow keys move a focused card a quarter of a slot or step, Shift a whole one, written as one move after 700 ms without a key.
+- **The keyboard.** Arrow keys move a focused card a quarter of a unit, Shift a whole one, written as one move after 700 ms without a key.
 - **Reset.** A secondary click or a long press on the canvas opens the graph's menu with **Reset arrangement**, also a command.
 - **The record.** The first move writes the place of every card as the graph shows it, so nothing else moves, into one record of the plugin's own:
   ```
@@ -31,7 +32,7 @@ The proposed scope:
   1 _FAM @F3@
   2 _POS 1.5 0.5
   ```
-  `x` runs along a generation in card slots and `y` across the generations in generation steps, from an origin the first write puts at the centre of the card the graph is laid out around and no later move shifts; the direction is not written. A `_FAM` is written only for a node the reader moved. Another program draws the same arrangement by multiplying by its own card sizes. In a 7.0 file the tag is declared in `HEAD.SCHMA`.
+  `x` runs along the generations and `y` across them, both in one abstract unit so the picture keeps its proportions — this plugin takes a card's width and the gap to its neighbour as 1 — from an origin the first write puts at the centre of the card the graph is laid out around and no later move shifts; the direction is not written. A `_FAM` is written only for a node the reader moved. Another program draws the same arrangement by multiplying both by one coefficient from its own card size. In a 7.0 file the tag is declared in `HEAD.SCHMA`.
 - **An arranged file is drawn from its places.** Each written card stands at its `_POS`, wherever that is, and nothing moves it — not an edit, a branch or turning the graph. A person added since stands beside a placed spouse or near their parents, clear of the others, and the next write records them where they stand. A card keeps its point on the screen across a move, a write and an edit. Family nodes stand at their place or between their spouses, and lines run at right angles from a family to each child wherever the cards stand. A branch shows its cards at their places.
 - **Writes.** Each move, keyboard burst and reset is one change of the text with its own undo step. A card whose place did not change keeps its lines, so a move changes one line. A write against a changed text is composed again; one still refused keeps the arrangement for the session with a notice. A rename rewrites `_CARD` and `_FAM` in the same change, until lavich/domorium#594 is fixed.
 - **Hidden from the reader.** The record is not offered as a record: not in the list, *Go to record*, link suggestions, copy-link commands, embeds or previews, and the cursor on its lines selects nothing.

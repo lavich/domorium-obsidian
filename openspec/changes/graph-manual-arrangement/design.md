@@ -4,7 +4,7 @@ See proposal.md for why. What the code offers today:
 
 - The whole file is laid out by the family layout around `model.rows[0]` (`src/desk/familyLayout/rootAnalysis.ts:190`), and `rows` starts with the oldest generation (`src/desk/fileTimeline.ts:290-320`): in `curie.ged` an ancestor, not Marie. `graphInputOf` (`src/desk/fileGraph.ts:28`) uses `focus` both to choose the root and to cut the input to a branch. `fileGraphOf` (`src/desk/fileGraph.ts:76-84`) caches four layouts per model, keyed by direction and branch.
 - The renderer draws a `FileGraphLayout` and reads only its `cards`, `card`, `nodes`, `lines`, `width`, `height` and `focus` (`src/desk/familyLayout/types.ts:46-250`); the rest (`bands`, `rows`, `lanes`, `layerOf`, `energy`) can be filled trivially. It assumes cards lie between `0` and `width`/`height`: `fit` centres on that box (`src/desk/graphCanvas.ts:620-646`) and `orient` flips with `along - y` (`src/desk/familyLayout/direction.ts:13-19`). The search steps in `layout.cards` order (`graphCanvas.ts:566`), and a graph opens around the first card of the top row (`graphCanvas.ts:705`).
-- The geometry names the two units the record uses: `pitch`, a card's extent along a row plus `nodeSpacing`, and `long`, a card's extent across rows plus `rowGap` — the step (`src/desk/familyLayout/types.ts:273-292`). Both differ by direction: 160 and 142 pixels from top to bottom, 94 and 208 from left to right.
+- The geometry's `pitch` is a card's extent along a row plus `nodeSpacing`: 160 pixels from top to bottom (`src/desk/familyLayout/types.ts:273-292`). The record's unit is that top-to-bottom `pitch`, on both axes and in every direction.
 - The board receives only a `FileTimeline` (`src/desk/fileGraphView.ts:92`), built by `fileTimelineOf(index)` in `src/desk/fileViews.ts:195,212,265`; neither has the text or a way to write.
 - `GraphInput` (`src/desk/graphInput.ts`) captures the pointer on the canvas and pans; `pressed()` ignores every button but the primary (`graphInput.ts:79`). Space and Enter activate a focused card on keydown (`src/desk/graphCanvas.ts:934-943`). On touch a card is armed by a first tap and activated by a second (`graphCanvas.ts:991-1003`).
 - The view writes a `WorkspaceEdit` through `applyWorkspaceEdit` of `@domorium/codemirror` (`src/GedcomView.ts:663-666`), which dispatches with `userEvent: "input.gedcom"` and no `isolateHistory`, so two edits within CodeMirror's grouping delay join into one undo step. The package exports `toCodeMirrorChanges` (`node_modules/@domorium/codemirror/dist/service.d.ts:18`), so the plugin can dispatch the changes itself. `renameReference` is called from `GedcomView.ts:659`.
@@ -15,7 +15,7 @@ See proposal.md for why. What the code offers today:
 
 **Goals:**
 
-- One representation of an arrangement — logical places in slots and steps from the root's card — used by the drag, the drawing and the record alike, converted to pixels only at the edges, per direction.
+- One representation of an arrangement — places in one abstract unit on both axes from a fixed origin — used by the drag, the drawing and the record alike, converted to pixels only at the edges, per direction.
 - An arranged file is drawn without the family layout's optimiser: deterministic, the same on every device, cheap at size.
 - A move is one change of the text, in its own undo step, whose diff is the lines of the cards that moved.
 
@@ -36,8 +36,8 @@ The places share an origin that the first write puts at the centre of the card t
 
 `src/desk/arrangedLayout.ts` builds a `FileGraphLayout` from the model, the record and a direction, without `runLayout`:
 
-1. **Cards with a place** stand at `x × pitch`, `y × long` from the origin, in the top-to-bottom frame. The whole layout is then shifted so that every card lies between `0` and `width`/`height`, as the renderer and `orient` (`familyLayout/direction.ts:9`) expect, and the layout reports where the origin landed (`origin: Point`) after `orient`.
-2. **Cards without a place**, in the file's order, always among the whole file's cards, so a branch places them where the whole file does: beside a placed spouse, on the side away from their other spouses; else in their generation step — the step of the nearest placed relative, adjusted by the generation difference — at the slot nearest the midpoint of their parents' cards; else nearest their children; else after the last card of that step. A candidate is moved along the step by whole slots, alternating sides, until it overlaps no card. Deterministic by construction.
+1. **Cards with a place** stand at `x × U`, `y × U` from the origin, in the top-to-bottom frame, where `U` is the top-to-bottom `pitch`, 160 pixels, in every direction: turning is then a pure turn of the picture. The whole layout is then shifted so that every card lies between `0` and `width`/`height`, as the renderer and `orient` (`familyLayout/direction.ts:9`) expect, and the layout reports where the origin landed (`origin: Point`) after `orient`.
+2. **Cards without a place**, in the file's order, always among the whole file's cards, so a branch places them where the whole file does: beside a placed spouse, on the side away from their other spouses; else level with the nearest placed card of their generation, at the point nearest the midpoint of their parents' cards; else nearest their children; else after the last card of their generation. A candidate is moved along the row by whole units, alternating sides, until it overlaps no card. Deterministic by construction.
 3. **Nodes** stand at their `_FAM` place where they have one, else halfway between the facing edges of the two spouses' cards; joins are one or two right-angled stretches to each. All nodes get `kind: "pair"`; the engine's `below` and `across` do not apply.
 4. **Lines** from a node (or a lone parent's card) to each child: leave the node toward the child's side, run along a channel halfway between the node and the child, and enter the child's facing edge. Children on the same side share the trunk up to the channel. Among the L and Z shapes that do this, choose the one that crosses fewest cards, tested against the cards' boxes. Each line keeps its family, child and kind, so the renderer's styles apply unchanged.
 
@@ -53,7 +53,7 @@ Every later write also writes each card the arranged layout placed itself, at it
 
 ### Places are converted at the edges
 
-`src/desk/arrangement.ts` exports `placeOf(point, geometry, direction)` and `pointOf(place, geometry, direction)`: the inverse of `orient` then a division by `pitch` and step, and back. A drop converts the card's centre on release and snaps the card to the rounded place at once, so the write never moves it; drawing converts each place.
+`src/desk/arrangement.ts` exports `placeOf(point, geometry, direction)` and `pointOf(place, geometry, direction)`: the inverse of `orient` then a division by `U` on both axes, and back. A drop converts the card's centre on release and snaps the card to the rounded place at once, so the write never moves it; drawing converts each place.
 
 ### Reading and writing the record
 
@@ -88,7 +88,7 @@ A branch of an arranged file is drawn by `arrangedLayout` from the record, restr
 
 `GraphInput` asks its host `grab(event)` on a press. The canvas answers with a person's id when the press is with the primary button, pen or a single touch on a card, the graph shows the whole file, and Space is not held. A grab captures the pointer on the card's element, moves the card's element by a transform while dragging, and calls `drop(id, centre)` or, on Escape, `cancel(id)`. Below the existing `DRAG` threshold a grab ends as the click or the tap it was, the two-tap model on touch included. The middle button (with `preventDefault` against autoscroll) and Space held start a pan wherever they press; Space is tracked by a keydown and keyup listener on the canvas's window while the pointer is over the canvas, so it works without the canvas having the focus. A second touch during a grab cancels it and turns into the pinch. A secondary click and a long press without movement open the graph's menu through the host's `menu` — on a node, its own menu with **Put the node back between the spouses**. A press on a node grabs it the way a press on a card does.
 
-Space activates a focused card on keyup, and only if no drag happened while it was held; it is ignored when the target is the search field. Arrow keys on a focused person's card move it by a quarter of a slot or step, a whole one with Shift, and the board writes one move 700 ms after the last key; an `aria-live` region announces the move.
+Space activates a focused card on keyup, and only if no drag happened while it was held; it is ignored when the target is the search field. Arrow keys on a focused person's card move it by a quarter of a unit, a whole one with Shift, and the board writes one move 700 ms after the last key; an `aria-live` region announces the move.
 
 ### The record hidden from the reader
 
@@ -102,7 +102,8 @@ The view's `renameReference` (`GedcomView.ts:659`) asks the language service for
 
 - [One finger on a card moves it on a phone, where cards fill the screen, so a pan aimed badly writes the file] → the user chose this; the threshold, one undo per move, and two fingers always panning limit the harm. Revisit if it bites on the demo vault on a phone.
 - [Screen-reader focus modes pass arrow keys through, so a reader can move a card without meaning to] → the 700 ms batch makes it one undo, and the live region says it happened.
-- [In another direction the card's extents swap, so cards placed close in one direction overlap in another] → stated in the spec; the reader arranges in the direction they use.
+- [In another direction the card's extents swap while the places keep their distances, so cards placed close in one direction can overlap in another] → stated in the spec; the reader arranges in the direction they use.
+- [Another program with relatively taller cards can overlap rows when it scales by its card width] → the program chooses its coefficient; the spec fixes only that both axes share it.
 - [Two lines per person makes the record long: 20 000 lines for 10 000 people] → a move writes one line; reading is one pass with the index; check the time on the generated large file.
 - [Another program may strip the record on import and export] → nothing in the file depends on it; the graph falls back to the automatic layout.
 - [Lines in an arranged file can cross cards the reader packed tightly] → the router picks the shape with fewest crossings; the spec promises no more.
