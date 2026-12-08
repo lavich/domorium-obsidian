@@ -1,7 +1,7 @@
 {
   "id": "domorium",
   "name": "Domorium",
-  "version": "1.21.0",
+  "version": "1.21.1",
   "minAppVersion": "1.8.7",
   "description": "Read GEDCOM 5.5.1 and 7.0 genealogy files as a family graph, a timeline and a list, edit records in a card, or edit the source with autocomplete and validation.",
   "author": "Andrei Lobanov",

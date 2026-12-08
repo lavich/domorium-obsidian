@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.21.1
+
+- **The plugin is named Domorium** in the community plugin list, the command
+  palette and the plugin settings. Its id, `domorium`, is unchanged, so it
+  updates in place.
+
 ## 1.21.0
 
 - **The graph turns.** The button with an arrow after **Fit** opens a menu of four
