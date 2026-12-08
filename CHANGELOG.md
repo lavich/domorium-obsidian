@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.21.0
+
+- **The graph turns.** The button with an arrow after **Fit** opens a menu of four
+  directions: *Top to bottom*, *Bottom to top*, *Left to right* and *Right to left*,
+  the oldest generation at the start. **Graph direction** in the plugin settings and
+  four *Graph direction* commands change the same choice, which every graph follows
+  and which is kept across a restart. The selected person's card — or the card of the
+  person whose branch is shown, or the one nearest the centre — stays where it is on
+  the screen, at the same zoom, while the others turn around it; the branch, the
+  selection and the search's matches are kept. Cards keep their size and stay upright.
+- The plugin's description in the community plugin list now names the graph, the
+  timeline, the list and the record card.
+
 ## 1.20.0
 
 - **The genealogy interface is on from the start.** The graph, the timeline, the
