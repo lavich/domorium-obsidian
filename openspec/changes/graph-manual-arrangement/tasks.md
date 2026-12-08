@@ -27,7 +27,7 @@ This change archives after `undo-redo-everywhere`, which lets a move be undone o
 
 ## 5. The plugin's edges
 
-- [ ] 5.1 In `src/GedcomView.ts`, implement `arrange` and `resetArrangement` with `arrangementEdit`/`resetEdit`, dispatching `toCodeMirrorChanges` with `isolateHistory.of("full")`, composing the edit again against the current text when the version is stale and applying it once more, and on a second refusal raising a `Notice` that says the arrangement was not saved to the file and why. Verify with `npm run typecheck`, and by the undo check in the PR's test plan: two quick moves undone one at a time in Source
+- [ ] 5.1 In `src/GedcomView.ts`, implement `arrange` and `resetArrangement` with `arrangementEdit`/`resetEdit`, dispatching `toCodeMirrorChanges` with `userEvent: "input.gedcom"`, composing the edit again against the current text when the version is stale and applying it once more, and on a second refusal raising a `Notice` that says the arrangement was not saved to the file and why. Verify with `npm run typecheck`, and by the undo check in the PR's test plan: two quick moves undone one at a time with Mod+Z on the graph
 - [ ] 5.2 Add the **Reset arrangement** command to `src/commands.ts` and `src/main.ts`, offered in Graph mode while the file holds an arrangement; expect it in `src/commands.test.ts`. Verify with `npm run test`
 - [ ] 5.3 Wrap `renameReference` in `src/GedcomView.ts` so that `renameEdits` are dispatched with the service's rename as one change. Cover the composed edit in `src/desk/arrangement.test.ts`. Verify with `npm run test`
 - [ ] 5.4 Add the menu item, the command, the notice and the announcement to `src/i18n/en.json` and `src/i18n/ru.json`; `src/i18n/i18n.test.ts` keeps the two in step. Verify with `npm run test`

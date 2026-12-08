@@ -212,12 +212,12 @@ whole file laid out. Showing a branch SHALL NOT change the file.
 Moving a card or a node, putting a node back, a burst of moves by the keyboard, and
 resetting the arrangement SHALL each
 be one change of the text of the tab, saved as typed text is saved, and undone by one
-undo in Source, never joined with another change however soon it follows. The graph SHALL
+undo, in any mode of the tab, never joined with another change however soon it follows. The graph SHALL
 then show the arrangement the text states. Nothing but these SHALL write the record. An edit of the layout record in Source, or a change of the file from outside,
 SHALL be read as any other edit of the file is.
 
 #### Scenario: Two quick moves
-- **WHEN** the reader moves two cards within half a second and then undoes once in Source
+- **WHEN** the reader moves two cards within half a second and then presses Mod+Z on the graph
 - **THEN** the second card stands where it stood before, and the first stands where it was moved
 
 #### Scenario: The record edited by hand
