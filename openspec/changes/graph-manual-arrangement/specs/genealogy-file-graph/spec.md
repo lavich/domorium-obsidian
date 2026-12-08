@@ -6,19 +6,24 @@ In the graph of the whole file, a drag that begins on a person's card — with t
 primary mouse button, a pen or one finger — SHALL move that card, following the pointer
 freely in every direction, into any generation or between generations; nothing about
 generations SHALL limit where a card goes, since a person the file does not yet tie to
-the rest may belong to any. Only that card SHALL move; its family's node and lines SHALL
-follow it. Releasing it SHALL leave the card where it was released and write the
+the rest may belong to any. Only that card SHALL move; the nodes and lines joined to it SHALL
+follow it while it moves. Releasing it SHALL leave the card where it was released and write the
 arrangement into the file, as `genealogy-graph-arrangement` says; no other card SHALL
 move. Escape before the release SHALL put the card back and write nothing. A press that
 does not move past the threshold of a drag SHALL be a click or a tap on the card, as
 without this requirement.
 
+A drag that begins on a family's node in the whole file SHALL move that node alone, no
+card with it, its joins and lines following; releasing it SHALL leave the node there and
+write its place. The node's menu, opened by a secondary click or a long press on it, SHALL
+offer **Put the node back between the spouses** while the node has a place of its own.
+
 The graph SHALL still be moved:
 
 - by a drag that begins on the background;
 - by a drag of two fingers, and zoomed by their pinch, wherever they begin;
-- by a drag with the middle mouse button, or with Space held, wherever it begins, a card
-  included;
+- by a drag with the middle mouse button, or with Space held while the pointer is over the
+  graph, wherever it begins, a card included;
 - in a branch, by a drag that begins on a card, which moves no card there;
 - by the wheel and the trackpad as the requirement on moving about the graph says.
 
@@ -35,12 +40,12 @@ an arrangement. **Reset arrangement** SHALL also be a command, available while t
 GEDCOM tab is in Graph mode and its file holds an arrangement.
 
 #### Scenario: Moving a card
-- **WHEN** the reader presses on Irène's card, drags it two cards to the right and a hundred pixels down, and releases it
-- **THEN** Irène's card stands two cards to the right and a hundred pixels below where it was, every other card stands where it stood, a line still joins her to her parents' family, and Irène is not selected
+- **WHEN** the reader presses on Irène's card, drags it two slots to the right and one generation step down, and releases it
+- **THEN** Irène's card stands two slots to the right and one generation step below where it was, every other card stands where it stood, a line still joins her to her parents' family, and Irène is not selected
 
 #### Scenario: Into another generation
 - **WHEN** the reader drags the card of a person the file ties to no family up into the row of Marie's parents
-- **THEN** the card stands in that row
+- **THEN** the card stands level with the cards of Marie's parents, where it was released
 
 #### Scenario: A drag on the background
 - **WHEN** the reader drags the background
@@ -49,6 +54,10 @@ GEDCOM tab is in Graph mode and its file holds an arrangement.
 #### Scenario: Space held
 - **WHEN** the reader holds Space and drags from Marie's card
 - **THEN** the graph moves, no card moves, Marie is not selected, and the file is byte for byte what it was
+
+#### Scenario: Moving a node
+- **WHEN** the reader drags the node between Pierre and Marie down by half a generation step
+- **THEN** the node stands there, Pierre's and Marie's cards stand where they stood, and the lines to Irène and Ève leave the node from its new place
 
 #### Scenario: Two fingers on a card
 - **WHEN** the reader drags with two fingers that begin on Marie's card
@@ -64,7 +73,7 @@ GEDCOM tab is in Graph mode and its file holds an arrangement.
 
 #### Scenario: In a branch
 - **WHEN** the reader chooses Marie's branch and drags from Irène's card
-- **THEN** the graph moves and no card moves
+- **THEN** the graph moves, no card moves, and the file is byte for byte what it was
 
 #### Scenario: Reset
 - **WHEN** the file holds an arrangement and the reader chooses Reset arrangement in the graph's menu
@@ -88,7 +97,8 @@ A graph restored with the workspace, or shown again after the tab was in another
 mode, SHALL be shown as it was left, unless the direction changed meanwhile, when it SHALL be opened as a graph never shown. Any other graph SHALL first be shown fitted
 to its view where it can then be read, and otherwise at a readable size around
 the first of these that is shown: the person the tab had selected when it was brought to the graph, the person whose branch it shows, the first card of the top
-row. An edit of the file SHALL leave the view where it is. Changing the scope
+row — in an arranged file, the card whose place comes first across the generations and
+then along them. An edit of the file SHALL leave the view where it is. Changing the scope
 SHALL show the new scope at a readable size around the person whose branch it now
 shows, or, on returning to the whole file, around the person whose branch it
 showed.
@@ -309,3 +319,234 @@ given the focus SHALL be brought into view.
 #### Scenario: From the keyboard
 - **WHEN** the reader moves the focus to Marie's card and presses Enter
 - **THEN** Marie is selected and the record card shows her
+
+### Requirement: The graph is a mode of the file's tab
+
+A GEDCOM tab SHALL offer a **Graph** mode that shows the whole of its file as
+the graph of the file, in the tab itself, with no tab of its own. The tab SHALL
+enter it from the mode control in its header, from a command, and from the tab's
+menu, as the requirement on the mode control of a GEDCOM tab says. Entering it
+SHALL NOT open another tab.
+
+The graph SHALL show the file as the tab holds it, including text typed in the
+tab and not yet saved, and SHALL show every later change to it: at once while the
+tab is in view, and the next time it is brought into view otherwise. It SHALL
+keep its scope, position and zoom across leaving the mode and coming back and
+across closing and reopening the workspace, unless the direction of the graph
+changed meanwhile, and SHALL stay on the file when it is renamed or moved, as the
+tab does.
+
+Nothing in the graph SHALL write to the file, except a card or a node the reader moves
+and a reset of the arrangement, as the requirement on moving the cards and
+`genealogy-graph-arrangement` say.
+
+#### Scenario: Choosing it from the mode control
+- **WHEN** `curie.ged` is open in Source mode and the reader chooses Graph from
+  the mode control in its header
+- **THEN** the same tab shows the graph of `curie.ged`, with a card for each of
+  its 17 people in four generations, and no new tab is open
+
+#### Scenario: An edit not yet saved
+- **WHEN** the reader changes Marie's year of death to 1935 in Source mode, the
+  file is not yet saved, and the reader switches to Graph mode
+- **THEN** her card in the graph reads `1867–1935`
+
+#### Scenario: Changed on disk while out of view
+- **WHEN** a tab in Graph mode is behind another tab and the file is changed on
+  disk so that Marie's year of death is 1935, and the reader brings the tab to the
+  front
+- **THEN** her card reads `1867–1935`
+
+#### Scenario: The file is renamed
+- **WHEN** the tab of `curie.ged` is in Graph mode and the file is renamed to
+  `family.ged`
+- **THEN** the tab is named `family.ged` and still shows the graph
+
+#### Scenario: Leaving the mode and coming back
+- **WHEN** the tab is in Graph mode on Irène's branch, zoomed in and moved, and
+  the reader switches to Timeline mode and then back to Graph mode
+- **THEN** the graph shows Irène's branch at the same zoom and position
+
+#### Scenario: Restored with the workspace
+- **WHEN** a tab of `curie.ged` is in Graph mode on Irène's branch, zoomed in and
+  moved, and Obsidian is restarted
+- **THEN** the tab shows the graph of Irène's branch at the same zoom and position
+
+#### Scenario: Restored after the direction changed
+- **WHEN** a tab of `curie.ged` was left in Graph mode, zoomed in and moved, running
+  from top to bottom, and the workspace is restored after the direction was set
+  to *Left to right*
+- **THEN** the graph runs from left to right and is opened by the rule for a view
+  never shown, not at the old zoom and position
+
+### Requirement: The graph on a phone
+
+On a phone the graph SHALL fill the screen's width, with no title or summary above the
+canvas, as the timeline of the file has none; the search icon SHALL be at least 44
+pixels square. The graph SHALL show no legend. Dragging with
+one finger SHALL move it — except that one finger on a card or a node of the whole file
+moves that card or node, as the requirement on moving the cards says — dragging with two
+SHALL move it wherever they begin, and pinching with two SHALL zoom it; none SHALL
+activate what it began on. Touching a card SHALL light that person and their
+family as pointing does and offer their **Branch**; touching it again SHALL select the person as activating does on a desktop, and
+open the right drawer on their card. Touching a family node SHALL show
+its details, with the way to the family's card. Touching empty space SHALL put
+the light out.
+
+#### Scenario: Touching Marie's card
+- **WHEN** the reader touches Marie's card on a phone, and then touches it again
+- **THEN** her family is lit, and then Marie is selected and the right drawer
+  shows her card
+
+#### Scenario: Pinching
+- **WHEN** the reader pinches the graph on a phone, beginning with a finger on a
+  card
+- **THEN** it zooms around the point between the two fingers, the card's person
+  is not selected, and no page of the app scrolls or zooms with it
+
+### Requirement: A branch scope shows one person's ancestors and descendants
+
+The reader SHALL be able to choose, from a person's card, to show only that
+person's branch: the same people the timeline of the file shows for that person —
+all their ancestors, all their descendants, and the spouses of everyone so shown.
+No number of generations SHALL limit a branch and none SHALL be offered. The graph
+SHALL say whose branch it shows and how many of the file's people that is,
+SHALL return to the whole file on request, and SHALL show the rows of a branch
+without empty rows between them — in an arranged file, its cards at the places the
+arrangement gives them, gaps included. Choosing Branch again on the person whose
+branch is shown SHALL return to the whole file, and that person's Branch SHALL
+read as pressed while their branch is shown. While the whole file is shown, no
+line about the scope SHALL be shown. A scope saved with numbers of generations
+SHALL be read as the branch of its person.
+
+A file of more than 500 people SHALL show its graph, the first time the tab does,
+on the branch of the person the tab had selected when it was brought to the graph
+— in Source mode, the person of the record at the cursor — or of the first person
+the file declares where neither names one. A smaller file
+SHALL open on all of it. Once the tab has shown the graph, the scope the reader
+leaves it on SHALL be kept, the whole file included.
+
+#### Scenario: Irène's branch
+- **WHEN** the reader chooses Irène's branch in the graph of `curie.ged`
+- **THEN** four rows show Eugène, Sophie-Claire, Władysław and Bronisława
+  Boguska; Pierre Curie and Marie; Frédéric and Irène; Hélène and Pierre Joliot
+  — and the graph says this is 10 of 17 people
+
+#### Scenario: Branch again
+- **WHEN** Irène's branch is shown and the reader chooses Branch on Irène's card
+- **THEN** the whole file is shown, centred on Irène's card, and no line about
+  the scope is shown
+
+#### Scenario: No ancestors and no descendants
+- **WHEN** the reader shows the branch of Henry Richardson Labouisse, who has no
+  parents and no children in the file
+- **THEN** one row shows him and Ève
+
+#### Scenario: Marie's branch
+- **WHEN** the reader chooses Marie's branch
+- **THEN** all her descendants down to Hélène and Pierre Joliot are shown, with
+  their spouses, and the graph says this is 10 of 17 people, with no control for
+  a number of generations
+
+#### Scenario: A saved scope with numbers
+- **WHEN** a tab is restored whose saved graph scope names Marie with `up` 0 and
+  `down` 0
+- **THEN** the graph shows Marie's whole branch, and the state it saves again has
+  no `up` or `down`
+
+#### Scenario: A large file
+- **WHEN** a file of 2 000 people is open in Source mode with the cursor inside one
+  person's record and the reader switches the tab to Graph mode
+- **THEN** the graph shows that person's branch, with the way back to the whole
+  file
+
+#### Scenario: A large file opened as a graph
+- **WHEN** Graph is the mode the reader last chose and the reader opens a file of
+  2 000 people
+- **THEN** the graph shows the branch of the first person the file declares
+
+#### Scenario: The whole file, chosen, stays
+- **WHEN** the reader returns a large file's graph to the whole file, switches to
+  Source mode and back to Graph mode
+- **THEN** the whole file is shown
+
+### Requirement: Finding a person
+
+The graph SHALL offer a search by name that fades the cards that do not match.
+The search SHALL be an icon floating over the canvas, in the top corner
+beside the zoom buttons, that is replaced by a field when it is pressed, the icon fading away as the
+field grows and taking no place beside it, and the field SHALL take the focus; the
+graph SHALL NOT have a toolbar for it. The open field SHALL grow away from the
+zoom buttons and SHALL NOT cover them. The field SHALL have a cross that
+erases the text and leaves the field open. Escape, and the cross of an empty
+field, SHALL close the field back to the icon, as SHALL leaving it empty; a
+field with text SHALL stay open and keep its matches faded.
+
+The open field SHALL show how many cards match — «4 matches», or «No results»
+where none does — and, once the reader has stepped, which match the view is on,
+as «3 / 4». Two buttons beside it, previous and next, and Enter and Shift+Enter
+in the field, SHALL move the view to the previous and the next match, in the
+order of the generations from the oldest and of the cards from the start of each — in an
+arranged file, of the cards' places across the generations and then along them: the
+first step forward goes to the first match and the first step back to the last,
+and each step past either end comes round to the other. The view SHALL centre on
+the card at a readable zoom, and the card SHALL carry a ring of its own, unlike
+that of the light of pointing, while the other matches stay lit and the rest
+faded. The view SHALL glide there rather than jump, unless the reader has asked
+for reduced motion or the card is further away than a glide can show without a
+streak, when it SHALL jump; a drag, the wheel or a key SHALL take over from a
+glide at the place it has reached. The buttons SHALL be disabled where nothing matches, and pressing one
+with a mouse or a key SHALL leave the focus in the field.
+
+#### Scenario: Searching
+- **WHEN** the reader types `joliot` in the graph of `curie.ged`
+- **THEN** the cards of Frédéric, Irène, Hélène and Pierre Joliot stand out and
+  the others fade
+
+#### Scenario: Going from match to match
+- **WHEN** the reader has typed `joliot` and presses Enter three times
+- **THEN** the view moves to Frédéric's card, then to Irène's, then to Hélène's
+
+#### Scenario: Gliding to a match
+- **WHEN** the reader presses the next button with `joliot` typed
+- **THEN** the view passes through intermediate positions to Frédéric's card with
+  the cards of the whole path already drawn, and a drag begun on the way stops it
+  where it is; where reduced motion is asked for the view jumps
+
+#### Scenario: Counting the matches
+- **WHEN** the reader types `joliot`, and then presses the next button
+- **THEN** the counter reads `4 matches`, and then `1 / 4` with Frédéric's card
+  centred and ringed
+
+#### Scenario: Going back past the first match
+- **WHEN** the view is on the first of the four matches and the reader presses
+  the previous button
+- **THEN** the view is on Pierre Joliot's card and the counter reads `4 / 4`
+
+#### Scenario: Coming round after the last match
+- **WHEN** the view is on the last of the four matches and the reader presses
+  Enter
+- **THEN** the view is on Frédéric's card and the counter reads `1 / 4`
+
+#### Scenario: No results
+- **WHEN** the reader types `zzz`
+- **THEN** the counter reads `No results`, both buttons are disabled and no
+  card is ringed
+
+#### Scenario: Opening the search
+- **WHEN** the reader presses the search icon in the graph of `curie.ged`
+- **THEN** the icon is replaced by a field that has the focus, no search icon
+  is left beside it, and the toolbar band above the canvas does not exist
+
+#### Scenario: Clearing the search
+- **WHEN** the reader has typed `joliot` and presses the cross
+- **THEN** the field is empty and stays open, and no card is faded
+
+#### Scenario: Closing the search
+- **WHEN** the field is empty and the reader presses Escape
+- **THEN** the field closes back to the icon, which has the focus
+
+#### Scenario: Opening the search beside the zoom
+- **WHEN** the reader presses the search icon
+- **THEN** the field grows away from the zoom buttons, which stay where
+  they were and uncovered

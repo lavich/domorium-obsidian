@@ -9,14 +9,16 @@ The user's decisions, in their words and by date:
 - 2026-12-08, asked how the graph might let a reader place and move cards: «чтобы пользователь сам мог расставлять и двигать ноды», working together with the automatic layout, the turned graph, the branch, and «моим желанием хранить данные только в gedcom файле».
 - 2026-12-08: «да, оформи OpenSpec-изменение на первые два этапа» — moving cards, then keeping the arrangement in the file.
 - 2026-12-08: «если у человека нет еще связи с деревом, то он может быть в любом поколении - поэтому я хочу отключить все правила которые ограничивают перемещение карточек из-за поколений» — a card is moved freely, into any generation or between generations.
-- 2026-12-08: «было бы удобно хранить координаты относительные, в условных единицах, а потом вычислять абсолютные по размерам карточек - и тогда в другой программе это будет доступно» — places in units of card slots and generation steps from the root's card.
+- 2026-12-08: «было бы удобно хранить координаты относительные, в условных единицах, а потом вычислять абсолютные по размерам карточек - и тогда в другой программе это будет доступно» — places in units of card slots and generation steps from a fixed origin.
 - 2026-12-08, choosing what the file holds and its form: «Все карточки всегда»; «_POS x y + _VERS».
 - 2026-12-08: «можно сделать так, чтобы не было отдельного режима для редактирования? управление как в фигме сделать» — no Arrange mode; with it: on a touch screen «Как в Фигме на iPad» (one finger on a card moves it, on the background moves the graph, two fingers always move the graph); the wheel keeps zooming («Оставить зум»); in a branch a drag on a card moves the graph («Двигает граф»).
 - 2026-12-08, after the plan's review: «Стоят на месте, как в Фигме» — moving one card moves no other; and for the rename gap upstream, «Issue upstream + временно в плагине».
+- 2026-12-08, on the family node: «может просто узел только двигается без людей?» — a node is dragged on its own; on selecting several cards: a marquee with Shift held on the background («Shift + тянуть фон»), in the next change («Следующим изменением»).
 
 The proposed scope:
 
 - **Moving a card.** In the graph of the whole file, a drag that begins on a person's card — mouse, pen or one finger — moves that card freely, into any generation or between them. Only that card moves; its family's node and lines follow it. Escape puts it back. A press that does not move is a click or a tap, as now.
+- **Moving a family node.** A drag on a family's node moves the node alone; its place is written. Its menu puts it back between the spouses.
 - **Moving the graph.** A drag on the background, two fingers anywhere, the middle mouse button or Space held anywhere, and in a branch a drag on a card. The wheel and the trackpad behave as now.
 - **The keyboard.** Arrow keys move a focused card a quarter of a slot or step, Shift a whole one, written as one move after 700 ms without a key.
 - **Reset.** A secondary click or a long press on the canvas opens the graph's menu with **Reset arrangement**, also a command.
@@ -24,13 +26,14 @@ The proposed scope:
   ```
   0 @DMR_LAYOUT@ _DMR_LAYOUT
   1 _VERS 1
-  1 _ROOT @I1@
   1 _CARD @I12@
   2 _POS 3.25 -1.5
+  1 _FAM @F3@
+  2 _POS 1.5 0.5
   ```
-  `x` runs along a generation in card slots and `y` across the generations in generation steps, from the centre of the root's card; the direction is not written. Another program draws the same arrangement by multiplying by its own card sizes. In a 7.0 file the tag is declared in `HEAD.SCHMA`.
-- **An arranged file is drawn from its places.** Each written card stands at its `_POS`, wherever that is, and nothing moves it — not an edit, a branch or turning the graph. A person added since stands beside a placed spouse or near their parents, clear of the others, until the next move writes them. Family nodes stand between their spouses, and lines run at right angles from a family to each child wherever the cards stand. A branch shows its cards at their places.
-- **Writes.** Each move, keyboard burst and reset is one change of the text with its own undo step. A card whose place did not change keeps its lines, so a move changes one line. A refused write keeps the arrangement for the session with a notice. A rename of a person rewrites `_ROOT` and `_CARD` in the same change, until lavich/domorium#594 is fixed.
+  `x` runs along a generation in card slots and `y` across the generations in generation steps, from an origin the first write puts at the centre of the card the graph is laid out around and no later move shifts; the direction is not written. A `_FAM` is written only for a node the reader moved. Another program draws the same arrangement by multiplying by its own card sizes. In a 7.0 file the tag is declared in `HEAD.SCHMA`.
+- **An arranged file is drawn from its places.** Each written card stands at its `_POS`, wherever that is, and nothing moves it — not an edit, a branch or turning the graph. A person added since stands beside a placed spouse or near their parents, clear of the others, and the next write records them where they stand. A card keeps its point on the screen across a move, a write and an edit. Family nodes stand at their place or between their spouses, and lines run at right angles from a family to each child wherever the cards stand. A branch shows its cards at their places.
+- **Writes.** Each move, keyboard burst and reset is one change of the text with its own undo step. A card whose place did not change keeps its lines, so a move changes one line. A write against a changed text is composed again; one still refused keeps the arrangement for the session with a notice. A rename rewrites `_CARD` and `_FAM` in the same change, until lavich/domorium#594 is fixed.
 - **Hidden from the reader.** The record is not offered as a record: not in the list, *Go to record*, link suggestions, copy-link commands, embeds or previews, and the cursor on its lines selects nothing.
 
 **This repository or upstream.** This repository: the graph, its drawing of an arranged file, the read model and the edit path are all here, and the plugin writes its own record as text. The automatic layout (`family-cluster-layout`) does not change. Upstream, filed with the user's permission: [lavich/domorium#594](https://github.com/lavich/domorium/issues/594), references and rename skip a pointer inside an extension structure, worked around here until it ships; [#595](https://github.com/lavich/domorium/issues/595), `addStructure` adds under the trailer, which this change avoids by writing the record as text.
@@ -39,20 +42,19 @@ The proposed scope:
 
 ### New Capabilities
 
-- `genealogy-graph-arrangement`: the layout record — its form, the places as another program reads them, where and how it is written, the first move, drawing an arranged file and placing people added since, nodes and lines of an arranged file, a branch, undo, rename, a refused write, reset, and keeping the record from the reader.
+- `genealogy-graph-arrangement`: the layout record — its form, the places as another program reads them, where and how it is written, the first move, drawing an arranged file and placing people added since, nodes (placed or between spouses) and lines of an arranged file, a branch, undo, rename, a refused write, reset, and keeping the record from the reader.
 
 ### Modified Capabilities
 
-- `genealogy-file-graph`: a new requirement, *The reader moves the cards*; *Moving about the graph* points to it for which drags move the graph; *A change of scope moves the cards*, *Generations run in the chosen direction, and couples stand together* and *Lines run from a family to each child, crossing as little as possible* give way to the arrangement in an arranged file; *A card or a node selects a record* orders an arranged file's cards by place, and activates with Space only when the graph was not dragged while it was held.
+- `genealogy-file-graph`: a new requirement, *The reader moves the cards*, nodes included; *Moving about the graph* points to it for which drags move the graph, and opens an arranged file at its first card by place; *The graph is a mode of the file's tab* lets the graph write a move; *The graph on a phone* gives one finger on a card or node of the whole file to moving it; *A branch scope shows one person's ancestors and descendants* shows an arranged branch at its places, gaps included; *Finding a person* steps through an arranged file by place; *A change of scope moves the cards*, *Generations run in the chosen direction, and couples stand together* and *Lines run from a family to each child, crossing as little as possible* give way to the arrangement in an arranged file; *A card or a node selects a record* orders an arranged file's cards by place, and activates with Space only when the graph was not dragged while it was held.
 - `genealogy-view`: *Nothing a reader does in a tab or the card writes to the file* gains its exceptions: what the record card writes, as `genealogy-record-edit` says, and a card the reader moves.
 - `genealogy-read-model`: *The media, notes, repositories and other records a document declares* leaves the layout record out.
 - `genealogy-list`: *Other records* leaves the layout record out.
 
 ## Non-goals
 
-- Moving several cards at once, a whole family, alignment guides, a grid, or a marquee selection.
+- Selecting and moving several cards at once — by Shift and a click, a marquee drawn with Shift on the background, or by kinship — which is the next change. Alignment guides and a grid.
 - Several named arrangements of one file, or an arrangement per branch.
-- Choosing the root from the graph. The root is the person the graph is laid out around at the first move.
 - Reordering children or marriages by dragging, which would be an edit of the records.
 - Arranging the person's tree in the record detail, the timeline or the list.
 - Tidying an arranged file automatically. **Reset arrangement** returns it to the automatic layout.
@@ -68,7 +70,7 @@ The proposed scope:
 - A new `src/desk/arrangedLayout.ts`: an arranged file's layout — cards at their places, people added since placed beside their relatives, nodes between spouses and lines at right angles — producing the same `FileGraphLayout` the renderer draws.
 - `src/desk/fileGraph.ts`, `src/desk/fileGraphView.ts`, `src/desk/fileViews.ts`: the arrangement reaching the board from the index, the write leaving it through the hosts, the cache keyed by it, the drawn layout kept across the write.
 - `src/genealogy/build.ts`, `src/genealogy/types.ts`: the record read in `buildIndex`, exposed on the index, and left out of `declared` and the other records.
-- `src/GedcomView.ts`, `src/commands.ts`, `src/main.ts`, `src/notes/`: the write through the tab's editor in its own history step, the notice, the rename wrapper, the **Reset arrangement** command, and the record left out of *Go to record*, link suggestions, copy-link commands, embeds and previews.
+- `src/GedcomView.ts`, `src/commands.ts`, `src/main.ts`, `src/notes/`: the write through the tab's editor in its own history step, recomposed once against a changed text, the notice, the rename wrapper, the **Reset arrangement** command, and the record left out of `records()` (*Go to record*, the record at the cursor, copy-link commands), link suggestions, embeds and previews.
 - `src/i18n/en.json`, `src/i18n/ru.json`: the menu item, the command, the notice and the announcement of a move.
 - `harness/`, `tests/fileGraph.spec.ts`: a text tab the harness writes to; the specs that expect a drag on a card to move the graph.
 - `docs/design/upstream-issue-drafts.md`: the two issues, filed.

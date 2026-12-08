@@ -8,30 +8,34 @@ The arrangement a reader makes of the graph of a file by moving its cards, kept 
 
 An arrangement SHALL be kept in the GEDCOM file as one record, and nowhere else: not
 in the plugin's data, the workspace or another file. The record SHALL give the place of
-every card of the whole file's graph:
+every card of the whole file's graph, and of each family node the reader moved:
 
 ```
 0 @DMR_LAYOUT@ _DMR_LAYOUT
 1 _VERS 1
-1 _ROOT @I1@
 1 _CARD @I1@
 2 _POS 0 0
 1 _CARD @I12@
 2 _POS 3.25 -1.5
+1 _FAM @F3@
+2 _POS 1.5 0.5
 ```
 
 `_VERS` SHALL be the version of the record's form, `1` for the form this specification
-describes. `_ROOT` SHALL name the person whose card is the origin of the places. There
-SHALL be one `_CARD` for each person the whole file's graph shows when the record is
-written, in the order the file declares the people, with `_POS` giving the place of the
-centre of that person's card.
+describes. There SHALL be one `_CARD` for each person the whole file's graph shows when
+the record is written, in the order the file declares the people, with `_POS` giving the
+place of the centre of that person's card, and one `_FAM` for each family whose node the
+reader moved, in the order the file declares the families, with `_POS` giving the place
+of the centre of its node. All places SHALL share one origin, `0 0`, which the first
+write puts at the centre of the card the whole file is laid out around at that moment,
+and which no later move shifts, whichever card moves.
 
 The record's identifier SHALL be `@DMR_LAYOUT@`, or, where another record already has
 that identifier, the first of `@DMR_LAYOUT2@`, `@DMR_LAYOUT3@`, … that none has.
 
 #### Scenario: The record after a first move
 - **WHEN** the reader moves Irène's card in the graph of `curie.ged`, a file with no layout record
-- **THEN** the file holds `0 @DMR_LAYOUT@ _DMR_LAYOUT` with `1 _VERS 1`, a `1 _ROOT`, and a `_CARD` with a `_POS` for each of the seventeen people, the root's reading `0 0`
+- **THEN** the file holds `0 @DMR_LAYOUT@ _DMR_LAYOUT` with `1 _VERS 1` and a `_CARD` with a `_POS` for each of the seventeen people, one of them reading `0 0`, and no `_FAM`
 
 #### Scenario: An identifier already taken
 - **WHEN** a file already has a record `@DMR_LAYOUT@` that is not a layout record, and the reader moves a card
@@ -44,7 +48,7 @@ the same arrangement without this plugin:
 
 - `_POS` SHALL hold two numbers separated by one space, `x y`, each written with at
   most two digits after the point, no exponent and no `-0`.
-- The point `0 0` SHALL be the centre of the root's card.
+- `0 0` SHALL be the origin all places share; only their differences carry meaning.
 - `x` SHALL run along a generation, in slots, increasing toward the end of a row: a
   slot is the card's extent along a row and the gap between neighbouring cards.
 - `y` SHALL run across the generations, in generation steps, increasing toward the
@@ -54,7 +58,8 @@ the same arrangement without this plugin:
   own places by multiplying `x` by its own slot and `y` by its own step, and turns them
   as it draws.
 - A person with no `_CARD` SHALL be placed by the reading program as it sees fit; a
-  `_CARD` of no person of the file SHALL be ignored.
+  `_CARD` of no person of the file SHALL be ignored. A family with no `_FAM` has its node
+  where the reading program puts it; a `_FAM` gives the centre of its node.
 - A reading program SHALL leave a record whose `_VERS` it does not know as it is.
 
 The declaration of the tag SHALL name `https://domorium.com/gedcom/layout`, where this
@@ -62,7 +67,7 @@ form is described.
 
 #### Scenario: Another card size
 - **WHEN** a program whose rows hold cards 200 wide with a gap of 40, in rows 80 high with a gap of 60, reads `2 _POS 3.25 -1.5`
-- **THEN** it draws the centre of that card 780 toward the end of the row from the root's centre and 210 toward the older generations
+- **THEN** it draws the centre of that card 780 toward the end of the row from the origin and 210 toward the older generations
 
 #### Scenario: Turned, the same record
 - **WHEN** the reader turns the graph of an arranged file from top to bottom to left to right
@@ -71,11 +76,10 @@ form is described.
 ### Requirement: The record is written where it does least to the file
 
 A layout record already in the file SHALL be rewritten in place, and the lines of a
-card whose place has not changed SHALL be written as they were, so that a move changes
-only the lines of the cards whose places changed and of the people added since the last
-write. A new record SHALL be written immediately before `0 TRLR`, or at the end of the
+card or node whose place has not changed SHALL be written as they were, so that a move
+changes only the lines of what moved and of the people added since the last write. A new record SHALL be written immediately before `0 TRLR`, or at the end of the
 file where it has no trailer. The record SHALL be written with the file's own line
-terminator. Lines of the record that are not `_VERS`, `_ROOT`, `_CARD` or a card's
+terminator. Lines of the record that are not `_VERS`, `_CARD`, `_FAM` or their
 `_POS` SHALL be kept as written, after the lines the plugin writes. Where the file has
 more than one layout record, the first SHALL be read and written and the others SHALL
 be left as they are.
@@ -111,46 +115,53 @@ change no line outside the record and its declaration.
 
 #### Scenario: A line the plugin does not know
 - **WHEN** a layout record holds `1 _NAME Mother's side` and the reader moves a card
-- **THEN** the record still holds `1 _NAME Mother's side`, after the root and the cards
+- **THEN** the record still holds `1 _NAME Mother's side`, after the cards and nodes
 
 ### Requirement: The first move keeps the whole picture
 
-The first move of a card in a file with no layout record SHALL write the place of every
-card as the whole file's graph shows it at that moment, the moved card at its new place,
-and SHALL record as `_ROOT` the person the whole file is laid out around at that moment,
-so that nothing on the screen moves but the card the reader moved.
+The first move of a card or node in a file with no layout record SHALL write the place
+of every card as the whole file's graph shows it at that moment, the moved card or node at
+its new place, so that no other card moves on the screen. The nodes and lines SHALL then
+be drawn as an arranged file draws them, and can change their shape.
 
 #### Scenario: Nothing else moves
 - **WHEN** the reader moves Irène's card in a file with no layout record
-- **THEN** every other card stands where it stood before the move, and the record gives each the place it stands at
+- **THEN** every other card stands on the screen where it stood before the move, and the record gives each the place it stands at
 
 ### Requirement: An arranged file is drawn from its places
 
-While the layout record's `_ROOT` names a person of the file, every card that has a
+While the file holds a layout record of a version the plugin knows, every card that has a
 `_CARD` SHALL stand with its centre at its `_POS`, whatever generation the person belongs
 to, even where it overlaps another card, and SHALL NOT be moved by the graph: neither an
 edit of the file nor a change of scope nor turning the graph moves it. A card that has no
-`_CARD` — a person added since the record was written — SHALL be placed by the graph,
-clear of every other card, beside a spouse that has a place where there is one, else in
+`_CARD` — a person added since the record was written — SHALL be placed by the graph
+among the cards of the whole file, in a branch as well, clear of every other card, beside a spouse that has a place where there is one, else in
 the generation step of the person's generation nearest to the place between their
 parents, else nearest to their children, else after the last card of their generation; the
-same file SHALL give the same places. Turning the graph SHALL turn the places, so that in
+same file SHALL give the same places, and each write of the record SHALL write such a card
+at the place it is drawn at, so that a later move does not shift it. A card SHALL keep its
+point on the screen across a move, a write and an edit of the file, the view following the
+origin of the places. Turning the graph SHALL turn the places, so that in
 another direction cards can overlap where they did not, the card's extent being different
 along the turned axes.
 
-Where `_ROOT` names no person of the file, the record SHALL be ignored and the whole file
-laid out as if it had none; the next move SHALL write the record afresh as a first move
-does. A `_CARD` that names no person of the file, a second `_CARD` of one person, and a
-`_POS` that is missing or is not two numbers SHALL be read as no `_CARD`, and the next
-write SHALL write those people afresh or not at all.
+Where the record has no `_CARD` naming a person of the file, the whole file SHALL be laid
+out as if it had no record, and the next move SHALL write it afresh as a first move does.
+A `_CARD` or `_FAM` that names no person or family of the file, a second one for the same
+person or family, and a `_POS` that is missing or is not two numbers SHALL be read as
+absent, and the next write SHALL write those people afresh and leave those nodes out.
 
 #### Scenario: An edit elsewhere
 - **WHEN** the reader adds a child to a family in Source in an arranged file
 - **THEN** the layout record is byte for byte what it was, every card stands where it stood, and the new child stands clear of them beside the generation's cards nearest to the place between its parents
 
-#### Scenario: The root moved in the file
-- **WHEN** the reader moves the root's record to the end of the file in Source
-- **THEN** every card stands where it stood
+#### Scenario: The person at the origin deleted
+- **WHEN** the reader deletes the record of the person whose `_POS` reads `0 0`
+- **THEN** every other card stands where it stood
+
+#### Scenario: A later move
+- **WHEN** a person was added since the record was written, and the reader moves another card
+- **THEN** the added person stands where they stood before the move, and the record now gives their place
 
 #### Scenario: A person in no family
 - **WHEN** the reader moves the card of a person the file ties to no family three generation steps above the root
@@ -162,8 +173,9 @@ write SHALL write those people afresh or not at all.
 
 ### Requirement: The nodes and lines of an arranged file follow its cards
 
-In an arranged file a family's node SHALL stand halfway between the facing edges of its
-two spouses' cards, and SHALL be joined to each by stretches at right angles. A line SHALL
+In an arranged file a family's node SHALL stand at its `_FAM` place where it has one, and
+otherwise halfway between the facing edges of its two spouses' cards, and SHALL be joined
+to each spouse by stretches at right angles. A line SHALL
 run from each family's node, or from its one parent's card where it has one, to each
 child's card, meeting the edge of the card facing the node, made of stretches at right
 angles with rounded corners; the lines of one family's children on the same side of the
@@ -174,6 +186,10 @@ join where the cards' places leave it a way; where they leave none, it SHALL sti
 #### Scenario: A child above its parents
 - **WHEN** the reader moves a child's card above its parents' cards
 - **THEN** a line still joins the child to the family's node, at right angles, meeting the child's lower edge
+
+#### Scenario: A moved node
+- **WHEN** the reader moves the node of the Curies' family below both their cards
+- **THEN** the node stands there, joined to both, its children's lines leave it from there, and the file gains a `_FAM` for that family
 
 #### Scenario: Spouses apart
 - **WHEN** the reader moves Pierre's card two rows away from Marie's
@@ -191,11 +207,11 @@ whole file laid out. Showing a branch SHALL NOT change the file.
 
 ### Requirement: Each move is one change of the text
 
-Moving a card, a burst of moves by the keyboard, and resetting the arrangement SHALL each
+Moving a card or a node, putting a node back, a burst of moves by the keyboard, and
+resetting the arrangement SHALL each
 be one change of the text of the tab, saved as typed text is saved, and undone by one
 undo in Source, never joined with another change however soon it follows. The graph SHALL
-then show the arrangement the text states. Nothing but a move and a reset SHALL write the
-record. An edit of the layout record in Source, or a change of the file from outside,
+then show the arrangement the text states. Nothing but these SHALL write the record. An edit of the layout record in Source, or a change of the file from outside,
 SHALL be read as any other edit of the file is.
 
 #### Scenario: Two quick moves
@@ -204,23 +220,25 @@ SHALL be read as any other edit of the file is.
 
 #### Scenario: The record edited by hand
 - **WHEN** the reader changes Irène's `_POS` from `1.5 1` to `-2 1` in Source and returns to Graph mode
-- **THEN** Irène's card stands two slots before the root's card along the generations
+- **THEN** Irène's card stands three and a half slots nearer the start of her row than before
 
 ### Requirement: Renaming a person keeps their place
 
-Renaming a person's identifier from the plugin SHALL rewrite `_ROOT` and the `_CARD` that
-name it in the same change as the rename.
+Renaming a person's or a family's identifier from the plugin SHALL rewrite the `_CARD` or
+`_FAM` that names it in the same change as the rename, and SHALL still rename where the
+language service already rewrites it.
 
-#### Scenario: The root renamed
-- **WHEN** the reader renames the root's identifier from `@I1@` to `@I100@`
-- **THEN** `_ROOT` and the root's `_CARD` name `@I100@`, and every card stands where it stood
+#### Scenario: A person renamed
+- **WHEN** the reader renames `@I1@` to `@I100@`
+- **THEN** its `_CARD` names `@I100@`, and every card stands where it stood
 
 ### Requirement: A file that cannot be written keeps the arrangement for the session
 
-Where the tab cannot write the record — the file has changed since the graph was
-drawn, or the tab refuses the change — the moved card SHALL stay where it was moved, the
-arrangement SHALL be kept until the file next changes or the tab is closed, and a notice
-SHALL say that the arrangement was not saved to the file and why.
+Where the file has changed since the graph was drawn, the write SHALL be composed again
+against the text as it is now and applied. Where the tab still refuses it, the moved card
+or node SHALL stay where it was moved, the arrangement SHALL be kept until the layout
+record changes or the tab is closed, and a notice SHALL say that the arrangement was not
+saved to the file and why.
 
 #### Scenario: A refused write
 - **WHEN** the tab refuses the change a move would write
