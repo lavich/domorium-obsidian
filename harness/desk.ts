@@ -13,7 +13,8 @@ import { buildIndex, type GenealogyIndex } from "../src/genealogy";
 import { setLanguage } from "../src/i18n";
 import { curieWithPlan } from "../src/testing/curie";
 import { installObsidianDom } from "../src/testing/obsidianDom";
-import { TextTab } from "../src/testing/textTab";
+import { historyKeys, historyKeyTab } from "../src/editor/history";
+import { EditorTab } from "./editorTab";
 import { stubSetIcon } from "./icons";
 
 export interface DeskOptions {
@@ -30,6 +31,8 @@ export interface DeskOptions {
   noTab?: boolean;
   /** The demo file with a record of its own, `@P1@ _PLAN`. */
   plan?: boolean;
+  /** The mode of the tab the card follows: its keys reach the editor in Source. */
+  source?: boolean;
 }
 
 export interface DeskCalls {
@@ -68,6 +71,8 @@ declare global {
       replace(text: string): void;
       /** Answers the question asked before a removal. */
       confirm(): void;
+      /** What the tab's live region last said. */
+      said(): string;
     };
   }
 }
@@ -75,7 +80,8 @@ declare global {
 installObsidianDom();
 
 const calls: DeskCalls = { shownInSource: [], filesOpened: [], asked: [], copied: [] };
-let doc: TextTab;
+let doc: EditorTab;
+let inSource = false;
 let index: GenealogyIndex;
 let indexed = -1;
 let confirmed: (() => void) | null = null;
@@ -203,12 +209,32 @@ const view: Omit<CardView, "setIcon" | "session"> = {
   },
 };
 
+function syncHistory(): void {
+  for (const [id, enabled] of [
+    ["undo", doc.canUndo()],
+    ["redo", doc.canRedo()],
+  ] as const) {
+    element(id).classList.toggle("is-disabled", !enabled);
+    element(id).setAttribute("aria-disabled", String(!enabled));
+  }
+}
+
+function stepHistory(redo: boolean): boolean {
+  if (!(redo ? doc.redo() : doc.undo())) {
+    return false;
+  }
+  element("live").setText(redo ? "Change redone" : "Change undone");
+  draw();
+  return true;
+}
+
 function selectRecord(xref: string): void {
   record = xref;
   draw();
 }
 
 function draw(): void {
+  syncHistory();
   renderRecordCard(element("card"), hasTab ? tab : null, {
     setIcon: stubSetIcon,
     session,
@@ -231,7 +257,9 @@ function mount(options: DeskOptions): void {
   calls.copied = [];
   vault = freshVault();
   confirmed = null;
-  doc = new TextTab(options.doc ?? (options.plan ? curieWithPlan() : curie));
+  doc = new EditorTab(options.doc ?? (options.plan ? curieWithPlan() : curie));
+  inSource = options.source ?? false;
+  element("live").setText("");
   indexed = -1;
   index = tab.index();
   hasTab = !(options.noTab ?? false);
@@ -241,6 +269,29 @@ function mount(options: DeskOptions): void {
   element("card").empty();
   draw();
 }
+
+element("undo").addEventListener("click", () => stepHistory(false));
+element("redo").addEventListener("click", () => stepHistory(true));
+
+/** Stands in for the tab's scope and the card's: the same keys, routed by the same rule. */
+document.addEventListener("keydown", (event) => {
+  const mod = event.metaKey || event.ctrlKey;
+  const key = historyKeys(false).find(
+    (one) =>
+      one.key === event.key &&
+      one.modifiers.includes("Shift") === event.shiftKey &&
+      (one.modifiers.includes("Ctrl") ? event.ctrlKey && !event.metaKey : mod),
+  );
+  if (!key) {
+    return;
+  }
+  const target = event.target as HTMLElement | null;
+  const fromCard = target?.closest("#card") !== null;
+  const tab = historyKeyTab({ tab: hasTab ? doc : null, inSource: inSource && !fromCard, target: event.target });
+  if (tab !== null && stepHistory(key.redo)) {
+    event.preventDefault();
+  }
+}, true);
 
 window.desk = {
   mount,
@@ -254,4 +305,5 @@ window.desk = {
   confirm: () => {
     confirmed?.();
   },
+  said: () => element("live").getText(),
 };

@@ -1,0 +1,184 @@
+// @vitest-environment happy-dom
+import { history } from "@codemirror/commands";
+import { EditorState, type Transaction, type TransactionSpec } from "@codemirror/state";
+import { describe, expect, it } from "vitest";
+
+import {
+  canRedo,
+  canUndo,
+  historyKeys,
+  historyKeyTab,
+  isTextTarget,
+  outsideHistory,
+  rebuildKeepingHistory,
+  redoIn,
+  reloadSpec,
+  smallestChange,
+  undoIn,
+} from "./history";
+
+function editor(doc: string, lineSeparator?: string) {
+  const extensions = [history(), ...(lineSeparator ? [EditorState.lineSeparator.of(lineSeparator)] : [])];
+  const target = {
+    state: EditorState.create({ doc, extensions }),
+    dispatch(transaction: Transaction) {
+      target.state = transaction.state;
+    },
+    apply(spec: TransactionSpec) {
+      target.state = target.state.update(spec).state;
+    },
+    text: () => target.state.doc.toString(),
+  };
+  return { target, extensions };
+}
+
+const replace = (text: string, from: string, to: string): TransactionSpec => {
+  const at = text.indexOf(from);
+  return { changes: { from: at, to: at + from.length, insert: to }, userEvent: "input.gedcom" };
+};
+
+function element(tag: string, attributes: Record<string, string> = {}, fieldClass?: string): HTMLElement {
+  const target = document.createElement(tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    target.setAttribute(name, value);
+  }
+  if (fieldClass !== undefined) {
+    const field = document.createElement("div");
+    field.className = fieldClass;
+    field.append(target);
+  }
+  return target;
+}
+
+describe("the tab's history", () => {
+  it("undoes and redoes an edit", () => {
+    const { target } = editor("1 SURN Curie");
+    target.apply(replace(target.text(), "Curie", "Skłodowska"));
+
+    expect(undoIn(target)).toBe(true);
+    expect(target.text()).toBe("1 SURN Curie");
+    expect(canRedo(target.state)).toBe(true);
+    expect(redoIn(target)).toBe(true);
+    expect(target.text()).toBe("1 SURN Skłodowska");
+  });
+
+  it("has nothing to undo or redo on a fresh state", () => {
+    const { target } = editor("0 HEAD");
+
+    expect(canUndo(target.state)).toBe(false);
+    expect(canRedo(target.state)).toBe(false);
+  });
+
+  it("undoes a reader's step outside a reload while the reload stays", () => {
+    const { target } = editor("1 SURN Curie\n1 SEX F\n0 TRLR");
+    target.apply(replace(target.text(), "Curie", "Skłodowska"));
+    const reloaded = target.text().replace("SEX F", "SEX M");
+    const spec = reloadSpec(target.state, reloaded);
+    expect(spec).not.toBeNull();
+    target.apply(spec as TransactionSpec);
+
+    undoIn(target);
+
+    expect(target.text()).toBe("1 SURN Curie\n1 SEX M\n0 TRLR");
+    expect(canUndo(target.state)).toBe(false);
+  });
+
+  it("keeps the reader's step through a reload of the same text", () => {
+    const { target } = editor("1 SURN Curie");
+    target.apply(replace(target.text(), "Curie", "Skłodowska"));
+
+    expect(reloadSpec(target.state, target.text())).toBeNull();
+    expect(canUndo(target.state)).toBe(true);
+  });
+
+  it("reloads a file with Windows line breaks by the span that changed", () => {
+    const { target } = editor("0 HEAD\r\n1 SEX F\r\n0 TRLR", "\r\n");
+    target.apply(reloadSpec(target.state, "0 HEAD\r\n1 SEX M\r\n1 NOTE x\r\n0 TRLR") as TransactionSpec);
+
+    expect(target.state.sliceDoc()).toBe("0 HEAD\r\n1 SEX M\r\n1 NOTE x\r\n0 TRLR");
+    expect(target.state.doc.lines).toBe(4);
+  });
+
+  it("keeps a change dispatched outside the history from being undone", () => {
+    const { target } = editor("1 FILE a.jpg\n1 SURN Curie");
+    target.apply(replace(target.text(), "Curie", "Skłodowska"));
+    outsideHistory({ get state() { return target.state; }, dispatch: (spec) => target.apply(spec) }).dispatch(
+      replace(target.text(), "a.jpg", "b.jpg"),
+    );
+
+    undoIn(target);
+
+    expect(target.text()).toBe("1 FILE b.jpg\n1 SURN Curie");
+  });
+
+  it("survives a rebuild of the state", () => {
+    const { target, extensions } = editor("1 SURN Curie");
+    target.apply(replace(target.text(), "Curie", "Skłodowska"));
+    target.state = rebuildKeepingHistory(target.state, { extensions });
+
+    expect(undoIn(target)).toBe(true);
+    expect(target.text()).toBe("1 SURN Curie");
+  });
+});
+
+describe("the smallest change between two texts", () => {
+  it("is the middle that differs", () => {
+    expect(smallestChange("abcXdef", "abcYYdef")).toEqual({ from: 3, to: 4, insert: "YY" });
+  });
+
+  it("does not let the prefix and the suffix overlap", () => {
+    expect(smallestChange("aa", "aaa")).toEqual({ from: 2, to: 2, insert: "a" });
+  });
+});
+
+describe("a text target", () => {
+  it.each([
+    ["an input", "input", { type: "text" }, true],
+    ["a search input", "input", { type: "search" }, true],
+    ["a textarea", "textarea", {}, true],
+    ["an editable element", "div", { contenteditable: "true" }, true],
+    ["a read-only textarea", "textarea", { readonly: "" }, false],
+    ["a checkbox", "input", { type: "checkbox" }, false],
+    ["a button", "button", {}, false],
+  ])("is %s: %s", (_name, tag, attributes, expected) => {
+    expect(isTextTarget(element(tag, attributes))).toBe(expected);
+  });
+});
+
+describe("where an undo key goes", () => {
+  const tab = { name: "tab" };
+
+  it("goes to the tab outside Source", () => {
+    expect(historyKeyTab({ tab, inSource: false, target: element("div") })).toBe(tab);
+  });
+
+  it("is left to the editor in Source", () => {
+    expect(historyKeyTab({ tab, inSource: true, target: null })).toBeNull();
+  });
+
+  it("is left to a card field holding something typed", () => {
+    const target = element("textarea", {}, "gedcom-field is-changed");
+    expect(historyKeyTab({ tab, inSource: false, target })).toBeNull();
+  });
+
+  it("goes to the tab from a card field that holds the file's value", () => {
+    const target = element("textarea", {}, "gedcom-field");
+    expect(historyKeyTab({ tab, inSource: false, target })).toBe(tab);
+  });
+
+  it("is left to a search or filter field", () => {
+    expect(historyKeyTab({ tab, inSource: false, target: element("input", { type: "search" }) })).toBeNull();
+  });
+
+  it("is let through from a card that follows no tab", () => {
+    expect(historyKeyTab({ tab: null, inSource: false, target: null })).toBeNull();
+  });
+});
+
+describe("the undo keys", () => {
+  it("redo with Ctrl+Y only off macOS", () => {
+    const ctrlY = (mac: boolean) => historyKeys(mac).some((key) => key.key === "y");
+    expect(ctrlY(false)).toBe(true);
+    expect(ctrlY(true)).toBe(false);
+  });
+});

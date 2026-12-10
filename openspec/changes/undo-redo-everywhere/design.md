@@ -45,8 +45,6 @@ The tab owns one `Scope` (parent `app.scope`), pushed while the tab is the activ
 
 The record card's view registers the same keys on its own `scope` (an Obsidian `View` property since 1.5.7) and routes them to `host.followed()`, with the same exception. Which tab a key goes to is a pure function in `src/editor/history.ts`, so it is testable without Obsidian.
 
-The record card's view registers the same three keys on its own scope and routes them to `host.followed()`, with the same exception for text fields.
-
 *Alternative:* a `keydown` listener on the tab's content. Rejected: the card lives in another leaf, and a scope is how Obsidian gives keys to a view without stealing them from other views.
 
 ### The header actions follow the history
@@ -75,3 +73,13 @@ The tab has no live region of its own today (the record card, the list and the s
 ## Migration Plan
 
 None. Rolling back removes the actions and keys; the history itself is unchanged.
+
+## Implementation
+
+- The tab's key scope is pushed and popped by `pushSearchScope`, the helper the search bar already uses to follow the active leaf; the tab scope is created once and is the search scope's parent.
+- "A text field holding something typed and not yet written" is read as: a field of the record card while it is marked changed (`.gedcom-field.is-changed`), and any other editable text field — a search or the list's filter — always, since those never write to the file and their own undo is the only one they can mean. A read-only field of the card does not keep the keys.
+- A reload from disk is the smallest change computed over the text with `\n` breaks, inserted as a slice of the new `Text`, so a file with `\r\n` breaks keeps its offsets and its separator.
+- `followMove` calls `applyWorkspaceEdit` on a wrapper of the editor whose `dispatch` adds `addToHistory.of(false)`; `@domorium/codemirror` takes any `{ state, dispatch }` target, so nothing changes upstream.
+- The tab's content gets `tabindex="-1"` so that the focus can move to it when an undo removed the focused element.
+- The harness tab is `harness/editorTab.ts`, an `EditorState` with `history()` and no view; its `dispatch` is an arrow, because CodeMirror's `undo` calls the target's `dispatch` unbound (`EditorView` binds its own). A capture `keydown` listener in `harness/desk.ts` routes the keys through `historyKeyTab`, standing in for the two scopes.
+- 5.2 is left for the manual check in Obsidian 1.8.7.

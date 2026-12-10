@@ -1,6 +1,7 @@
-import { ItemView, Menu, setIcon, type WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, Platform, Scope, setIcon, type WorkspaceLeaf } from "obsidian";
 
 import type { GedcomView } from "../GedcomView";
+import { historyKeys, historyKeyTab } from "../editor/history";
 import { t } from "../i18n";
 import type { TreeSession } from "./detail/treeSession";
 import { chooseDeviceFile } from "./deviceFile";
@@ -23,6 +24,14 @@ export class RecordCardView extends ItemView {
     private readonly host: DeskViewsHost,
   ) {
     super(leaf);
+    this.scope = new Scope(this.app.scope);
+    for (const { modifiers, key, redo } of historyKeys(Platform.isMacOS)) {
+      this.scope.register(modifiers, key, (event) => {
+        const tab = historyKeyTab({ tab: this.host.followed(), inSource: false, target: event.target });
+        // Obsidian reads false as "the key was mine" and preventDefaults it.
+        return !(tab !== null && (redo ? tab.redo() : tab.undo()));
+      });
+    }
   }
 
   getViewType(): string {

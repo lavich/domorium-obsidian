@@ -32,6 +32,10 @@ export interface CommandView {
   showMode(mode: DeskMode): void;
   toggleMode(): void;
   genealogyInterface(): boolean;
+  canUndo(): boolean;
+  canRedo(): boolean;
+  undo(): boolean;
+  redo(): boolean;
 }
 
 /** Everything outside the view, which is where `obsidian` stays. */
@@ -64,6 +68,8 @@ export interface GedcomCommand {
   menu?: boolean;
   /** The default binding, which differs by platform where Obsidian's own do. */
   hotkeys?: (mac: boolean) => CommandHotkey[];
+  /** Also answers for the tab the record card follows while the card is active. */
+  fromCard?: boolean;
   isAvailable(view: CommandView): boolean;
   run(host: CommandHost, view: CommandView): void;
 }
@@ -121,6 +127,28 @@ function copyRecordLink(
 }
 
 export const COMMANDS: GedcomCommand[] = [
+  {
+    id: "undo-gedcom-change",
+    name: "command.undo",
+    icon: "undo-2",
+    menu: false,
+    fromCard: true,
+    isAvailable: (view) => view.canUndo(),
+    run: (_host, view) => {
+      view.undo();
+    },
+  },
+  {
+    id: "redo-gedcom-change",
+    name: "command.redo",
+    icon: "redo-2",
+    menu: false,
+    fromCard: true,
+    isAvailable: (view) => view.canRedo(),
+    run: (_host, view) => {
+      view.redo();
+    },
+  },
   {
     id: "toggle-gedcom-mode",
     name: "command.toggleMode",

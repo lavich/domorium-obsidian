@@ -856,6 +856,95 @@ test.describe("editing a record in its tree", () => {
   });
 });
 
+test.describe("undoing and redoing outside Source", () => {
+  const field = (page: Page, label: string) => treeRow(page, label).locator("textarea");
+  const text = (page: Page) => page.evaluate(() => window.desk.text());
+
+  const writeMaria = async (page: Page): Promise<void> => {
+    await pressArrow(page, "Name");
+    await field(page, "Given names").fill("Maria");
+    await field(page, "Given names").press("Enter");
+    expect(await marieText(page)).toContain("2 GIVN Maria\n");
+  };
+
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 760 });
+    await mountDesk(page, { width: 390 });
+  });
+
+  test("undoes from the tab with Mod+Z a change made in the card, redoes it with Mod+Shift+Z, and says so", async ({ page }) => {
+    const before = await text(page);
+    await writeMaria(page);
+
+    await page.locator("#tab-placeholder").focus();
+    await page.keyboard.press("ControlOrMeta+z");
+    expect(await text(page)).toBe(before);
+    await expect(field(page, "Given names")).toHaveValue("Marie");
+    await expect(page.locator("#live")).toHaveText("Change undone");
+
+    await page.keyboard.press("ControlOrMeta+Shift+z");
+    expect(await marieText(page)).toContain("2 GIVN Maria\n");
+    await expect(page.locator("#live")).toHaveText("Change redone");
+  });
+
+  test("undoes with the Undo action, which is disabled with nothing to undo and then does nothing", async ({ page }) => {
+    const before = await text(page);
+    await expect(page.locator("#undo")).toHaveAttribute("aria-disabled", "true");
+    await expect(page.locator("#redo")).toHaveAttribute("aria-disabled", "true");
+    await page.locator("#undo").dispatchEvent("click");
+    expect(await text(page)).toBe(before);
+
+    await writeMaria(page);
+    await expect(page.locator("#undo")).toHaveAttribute("aria-disabled", "false");
+    await page.locator("#undo").click();
+
+    expect(await text(page)).toBe(before);
+    await expect(page.locator("#undo")).toHaveAttribute("aria-disabled", "true");
+    await expect(page.locator("#redo")).toHaveAttribute("aria-disabled", "false");
+  });
+
+  test("leaves Mod+Z to a field holding something typed, and the file unchanged", async ({ page }) => {
+    await writeMaria(page);
+    const written = await text(page);
+    await field(page, "Given names").pressSequentially("nna");
+    await page.keyboard.press("ControlOrMeta+z");
+
+    expect(await text(page)).toBe(written);
+  });
+
+  test("undoes the file from a field that has just been written", async ({ page }) => {
+    const before = await text(page);
+    await writeMaria(page);
+    await expect(field(page, "Given names")).toBeFocused();
+    await page.keyboard.press("ControlOrMeta+z");
+
+    expect(await text(page)).toBe(before);
+  });
+
+  test("keeps a change taken from outside when the reader's own change is undone", async ({ page }) => {
+    await writeMaria(page);
+    await page.evaluate(() => {
+      window.desk.replace(window.desk.text().replace("1 SEX F", "1 SEX M"));
+    });
+    await page.locator("#tab-placeholder").focus();
+    await page.keyboard.press("ControlOrMeta+z");
+
+    const marie = await marieText(page);
+    expect(marie).toContain("2 GIVN Marie\n");
+    expect(marie).toContain("1 SEX M\n");
+  });
+
+  test("leaves the keys to the editor while the tab is in Source", async ({ page }) => {
+    await mountDesk(page, { width: 390, source: true });
+    await writeMaria(page);
+    const written = await text(page);
+    await page.locator("#tab-placeholder").focus();
+    await page.keyboard.press("ControlOrMeta+z");
+
+    expect(await text(page)).toBe(written);
+  });
+});
+
 test.describe("editing on a phone", () => {
   test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 760 } });
 

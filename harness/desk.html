@@ -49,7 +49,13 @@
   </head>
   <body class="theme-light">
     <div id="desk-layout">
-      <div id="tab-placeholder"></div>
+      <div id="tab-placeholder" class="gedcom-gedcom-view" tabindex="0">
+        <div class="view-actions">
+          <button id="undo" class="clickable-icon view-action gedcom-history-action" type="button" aria-label="Undo">↶</button>
+          <button id="redo" class="clickable-icon view-action gedcom-history-action" type="button" aria-label="Redo">↷</button>
+        </div>
+        <div id="live" class="gedcom-visually-hidden" aria-live="polite" role="status"></div>
+      </div>
       <div id="card-pane" class="workspace-leaf-content" data-type="domorium-record">
         <div id="card" class="view-content gedcom-record-view"></div>
       </div>

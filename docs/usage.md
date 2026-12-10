@@ -90,8 +90,8 @@ declare switches to Source with that line selected.
 ## Editing a record in the card
 
 The tree also **edits the record**, always through the language service, so the
-file stays the source of truth and every change is one step that Undo in Source
-takes back. A value is a field: while you type in it, it holds the value as the
+file stays the source of truth and every change is one step that a single undo
+takes back, in any mode. A value is a field: while you type in it, it holds the value as the
 file writes it — a name with the slashes around its surname — and it is written
 when you leave it or press Enter (in a note, Enter starts a new line and leaving
 writes). Escape, or the round arrow beside a changed field on a phone, puts the
@@ -111,6 +111,27 @@ an edit in Source, a second press — is refused and the card is drawn again fro
 the file. The header edits as any record, and the language service refuses what
 would change how the file is read, its GEDCOM version for one. A file with no GEDCOM version the plugin can check is shown read-only,
 with a line saying so.
+
+## Undo and redo
+
+A GEDCOM tab keeps one history of its file's text, and every mode undoes through
+it: a change made in the card, typed in Source or made in the graph is taken back
+by one undo wherever you are. **Undo** and **Redo** stand in the tab's header, at
+the left of the mode buttons, on a phone too and whether the genealogy interface
+is on or off; each is dimmed while there is nothing to take back or replay.
+Mod+Z undoes and Mod+Shift+Z redoes — Ctrl+Y as well on Windows and Linux — in
+Graph, Timeline and List and in the record card; in Source the editor answers
+them as before. While a field of the card holds something you typed and have not
+written yet, the keys undo and redo your typing in that field, as they do in a
+search or a filter field. The commands **Undo the last change to the file** and
+**Redo the last change to the file** do the same, with no key of their own.
+
+Only your changes are undone. What the tab takes in from disk — saved by another
+tab, synced, edited in another program — and the paths the plugin rewrites after
+a medium's file is renamed or moved in the vault stay put, and a file copied into
+the vault from your device stays there. The view — the zoom, the branch, the
+selection, the mode — is not part of the history. Each tab keeps its own, and it
+is gone once the tab is closed.
 
 ## A medium's file
 

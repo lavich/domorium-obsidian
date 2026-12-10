@@ -5,7 +5,7 @@ import {
   openLintPanel,
   previousDiagnostic,
 } from "@codemirror/lint";
-import { EditorState } from "@codemirror/state";
+import { EditorState, type EditorStateConfig } from "@codemirror/state";
 import { EditorView } from "@codemirror/view";
 import {
   applyWorkspaceEdit,
@@ -24,6 +24,7 @@ import {
 } from "@domorium/codemirror";
 import {
   debounce,
+  type EventRef,
   HoverPopover,
   Keymap,
   Menu,
@@ -42,11 +43,22 @@ import { createGedcomComposition } from "./editor/composition";
 import { isDarkTheme } from "./editor/darkTheme";
 import { mediaItemAt, mediaVaultOf } from "./editor/mediaItems";
 import { PreviewPopovers } from "./editor/previewPopovers";
-import { pushSearchScope } from "./editor/searchScope";
+import { pushSearchScope, type ScopeHost } from "./editor/searchScope";
 import { openVaultFile } from "./editor/vaultFile";
 import { clearMediaPreview } from "./editor/mediaPreviewHover";
 import type { AllowScope } from "./editor/mediaPreviewView";
 import { hoverDelay, previewGesture } from "./editor/previewGesture";
+import {
+  canRedo,
+  canUndo,
+  historyKeys,
+  historyKeyTab,
+  outsideHistory,
+  rebuildKeepingHistory,
+  redoIn,
+  reloadSpec,
+  undoIn,
+} from "./editor/history";
 import { carryCursor } from "./editor/reload";
 import { recordEntries, type GedcomRecord } from "./editor/records";
 import { plural, t } from "./i18n";
@@ -149,6 +161,11 @@ export class GedcomView extends TextFileView implements CardTab {
   private readonly editorEl: HTMLElement;
   private readonly viewsEl: HTMLElement;
   private readonly modeActions = new Map<DeskMode, HTMLElement>();
+  private readonly undoAction: HTMLElement;
+  private readonly redoAction: HTMLElement;
+  private readonly liveEl: HTMLElement;
+  private readonly keyScope: Scope;
+  private dropKeyScope: (() => void) | null = null;
   // Edits come a keystroke at a time; the index and the panel need the text
   // once it has settled.
   private readonly announceEdit = debounce(() => this.editsSettled(), 300, true);
@@ -166,6 +183,10 @@ export class GedcomView extends TextFileView implements CardTab {
       initialMode(undefined, host.lastMode(), settings.genealogyInterface),
       settings.genealogyInterface,
     );
+    this.contentEl.setAttribute("tabindex", "-1");
+    this.liveEl = this.contentEl.createDiv({ cls: "gedcom-visually-hidden" });
+    this.liveEl.setAttribute("aria-live", "polite");
+    this.liveEl.setAttribute("role", "status");
     this.editorEl = this.contentEl.createDiv({ cls: "gedcom-gedcom-editor" });
     this.viewsEl = this.contentEl.createDiv({ cls: "gedcom-gedcom-views" });
     this.views = new FileViews(this.viewsEl, {
@@ -220,7 +241,78 @@ export class GedcomView extends TextFileView implements CardTab {
       action.setAttribute("data-tooltip-position", "bottom");
       this.modeActions.set(mode, action);
     }
+    this.redoAction = this.historyAction("redo-2", t("history.redo"), () => this.redo());
+    this.undoAction = this.historyAction("undo-2", t("history.undo"), () => this.undo());
+    this.keyScope = new Scope(this.app.scope);
     this.renderMode();
+    this.syncHistoryActions();
+  }
+
+  onOpen(): Promise<void> {
+    this.dropKeyScope = pushSearchScope(
+      historyKeys(Platform.isMacOS).map(({ modifiers, key, redo }) => ({
+        modifiers,
+        key,
+        run: (event) => {
+          const tab = historyKeyTab({
+            tab: this,
+            inSource: this.inSource(),
+            target: (event as KeyboardEvent).target,
+          });
+          return tab !== null && (redo ? tab.redo() : tab.undo());
+        },
+      })),
+      this.scopeHost(() => this.keyScope),
+    );
+    return super.onOpen();
+  }
+
+  private historyAction(icon: string, title: string, run: () => void): HTMLElement {
+    const action = this.addAction(icon, title, run);
+    action.addClass("gedcom-history-action");
+    action.setAttribute("data-tooltip-position", "bottom");
+    return action;
+  }
+
+  private syncHistoryActions(): void {
+    const { state } = this.editor;
+    for (const [action, enabled] of [
+      [this.undoAction, canUndo(state)],
+      [this.redoAction, canRedo(state)],
+    ] as const) {
+      action.toggleClass("is-disabled", !enabled);
+      action.setAttribute("aria-disabled", String(!enabled));
+    }
+  }
+
+  canUndo(): boolean {
+    return canUndo(this.editor.state);
+  }
+
+  canRedo(): boolean {
+    return canRedo(this.editor.state);
+  }
+
+  undo(): boolean {
+    return this.stepHistory(undoIn, "history.undone");
+  }
+
+  redo(): boolean {
+    return this.stepHistory(redoIn, "history.redone");
+  }
+
+  private stepHistory(step: typeof undoIn, said: "history.undone" | "history.redone"): boolean {
+    const doc = this.contentEl.ownerDocument;
+    const focused = doc.activeElement;
+    if (!step(this.editor)) {
+      return false;
+    }
+    this.settle();
+    if (focused?.instanceOf(HTMLElement) && !focused.isConnected && (doc.activeElement === null || doc.activeElement === doc.body)) {
+      this.contentEl.focus();
+    }
+    this.liveEl.setText(t(said));
+    return true;
   }
 
   getViewType(): string {
@@ -246,14 +338,16 @@ export class GedcomView extends TextFileView implements CardTab {
       if (clear) {
         this.hidePreviews();
         this.editor.setState(this.createState(data));
+        this.syncHistoryActions();
       } else if (data !== this.getViewData()) {
         this.hidePreviews();
         const before = this.editor.state.doc;
         const head = this.editor.state.selection.main.head;
         const scroll = this.editor.scrollDOM.scrollTop;
-        this.editor.dispatch({
-          changes: { from: 0, to: before.length, insert: data },
-        });
+        const reload = reloadSpec(this.editor.state, data);
+        if (reload) {
+          this.editor.dispatch(reload);
+        }
         this.editor.dispatch({
           selection: { anchor: carryCursor(before, this.editor.state.doc, head) },
         });
@@ -276,6 +370,7 @@ export class GedcomView extends TextFileView implements CardTab {
     this.hidePreviews();
     this.language.clear();
     this.editor.setState(this.createState(""));
+    this.syncHistoryActions();
     this.host.statusChanged(this);
   }
 
@@ -383,9 +478,8 @@ export class GedcomView extends TextFileView implements CardTab {
   refresh(): void {
     // setState throws away the state whose update would have reported this.
     this.hidePreviews();
-    const data = this.getViewData();
-    const selection = this.editor.state.selection;
-    this.editor.setState(this.createState(data, selection.main.head));
+    this.editor.setState(rebuildKeepingHistory(this.editor.state, this.stateConfig(this.getViewData())));
+    this.syncHistoryActions();
     this.host.statusChanged(this);
   }
 
@@ -577,10 +671,9 @@ export class GedcomView extends TextFileView implements CardTab {
     if (edit.edits.length === 0) {
       return { count: 0, stranded };
     }
-    return {
-      count: this.applyWorkspaceEdit(edit) ? edit.edits.length : 0,
-      stranded,
-    };
+    this.language.update(this.editor.state.doc);
+    const applied = applyWorkspaceEdit(outsideHistory(this.editor), edit, this.language.getVersion());
+    return { count: applied ? edit.edits.length : 0, stranded };
   }
 
   findReferences(): Range[] {
@@ -666,6 +759,8 @@ export class GedcomView extends TextFileView implements CardTab {
   }
 
   onClose(): Promise<void> {
+    this.dropKeyScope?.();
+    this.dropKeyScope = null;
     this.announceEdit.cancel();
     this.followCursor.cancel();
     this.views.dispose();
@@ -674,14 +769,18 @@ export class GedcomView extends TextFileView implements CardTab {
   }
 
   private pushScope(bindings: SearchKeyBinding[]): () => void {
-    return pushSearchScope(bindings, {
-      createScope: () => new Scope(this.app.scope),
+    return pushSearchScope(bindings, this.scopeHost(() => new Scope(this.keyScope)));
+  }
+
+  private scopeHost(createScope: () => Scope): ScopeHost<Scope, EventRef> {
+    return {
+      createScope,
       push: (scope) => this.app.keymap.pushScope(scope),
       pop: (scope) => this.app.keymap.popScope(scope),
       isActive: () => this.app.workspace.getActiveViewOfType(GedcomView) === this,
       onActiveChange: (callback) => this.app.workspace.on("active-leaf-change", callback),
       offActiveChange: (ref) => this.app.workspace.offref(ref),
-    });
+    };
   }
 
   private sourceRecordAtCursor(): GedcomRecord | undefined {
@@ -947,10 +1046,13 @@ export class GedcomView extends TextFileView implements CardTab {
     });
   }
 
-  private createState(data: string, cursor?: number): EditorState {
-    return EditorState.create({
+  private createState(data: string): EditorState {
+    return EditorState.create(this.stateConfig(data));
+  }
+
+  private stateConfig(data: string): EditorStateConfig {
+    return {
       doc: data,
-      selection: cursor === undefined ? undefined : { anchor: cursor },
       extensions: [
         EditorState.lineSeparator.of(data.includes("\r\n") ? "\r\n" : "\n"),
         ...createGedcomComposition({
@@ -996,10 +1098,11 @@ export class GedcomView extends TextFileView implements CardTab {
           ) {
             this.followCursor.rested();
           }
+          this.syncHistoryActions();
           this.host.statusChanged(this);
         }),
       ],
-    });
+    };
   }
 
   private showPreview(preview: RecordPreview, target: HTMLElement): void {
