@@ -98,6 +98,10 @@ Left out in `buildIndex`, it disappears from the list and from the cursor's sele
 
 The view's `renameReference` (`GedcomView.ts:659`) asks the language service for the rename edit, appends those `renameEdits` whose range the service's edit does not already cover, and dispatches both as one change. `toCodeMirrorChanges` returns `null` on overlapping ranges, so the filter is what keeps the rename working once lavich/domorium#594 ships; the wrapper is removed after that upgrade.
 
+### Selecting several cards
+
+The selection lives in the board, apart from the selected record (`TabModes`), and is cleared by a plain click, Escape, a turn, a branch, a mode or file change. `GraphInput` reports Shift and Mod on a press: Shift or Mod with a click toggles a card; Shift on the background starts a marquee instead of a pan, drawn as a rectangle in screen space and resolved against the cards' boxes on release. A grab on a selected card grabs the whole selection: the drag offset is snapped to tenths once and applied to every member, so their distances are kept exactly; nodes with a `_FAM` place move along when every spouse (or the lone parent) is selected; the preview reroutes the families of all members. The drop calls `arrange` once with every member's new place, so the edit — composed per card as before — is one change and one undo step. A touch press never selects.
+
 ## Risks / Trade-offs
 
 - [One finger on a card moves it on a phone, where cards fill the screen, so a pan aimed badly writes the file] → the user chose this; the threshold, one undo per move, and two fingers always panning limit the harm. Revisit if it bites on the demo vault on a phone.
@@ -116,7 +120,7 @@ Nothing to migrate: a file with no `_DMR_LAYOUT` record behaves as today, except
 
 ## Open Questions
 
-- The text of the page at `https://domorium.com/gedcom/layout`, in lavich/domorium. The spec fixes what it must say; it is a separate PR there.
+- The text of the page at `https://domorium.com/gedcom/layout/v1`, in lavich/domorium. The spec fixes what it must say; it is a separate PR there.
 
 ## Implementation
 
@@ -134,7 +138,7 @@ Deviations from the design, and what was measured while implementing.
 - **Not exercised here.** The cursor on the layout record in Source (`sourceRecordAtCursor`) and the rename wrapper in the view have no test beyond the pure parts; they want a look in Obsidian.
 - **Measurements after the review.** Turned to run sideways, 3 000 people take 36 ms all placed (before the channel of a line between rows was taken from the parents' lower edge, most lines of a turned graph fell to the search for a way round and took 0.8 s). Ten thousand people of whom one has a place take about 2 s, most of it in routing lines round the cards a pile of unplaced people makes; a layout makes at most 150 such searches, each over fewer than 30 cards, and the lines past that keep their shape. During a drag only the families of the grabbed card or node are routed, once a frame.
 - **Placement of a person added since** reads each generation from a sorted index and keeps a step hint per spot, so it no longer copies a row for each person; its clearance is measured with the card's top-to-bottom size in every direction, so the same file gives the same places in all four.
-- **The record is found by its URI** (2026-12-10): `layoutTags(symbols)` gives the tags `HEAD.SCHMA` maps to `https://domorium.com/gedcom/layout`, else `_DMR_LAYOUT`; `readArrangement` takes the first record with an identifier under one of them and keeps its tag, writes rewrite it under that tag, a new record is written as `_DMR_LAYOUT`, reset removes the declaration of the record's tag, and the list, the counts, *Go to record*, the cursor and the previews leave out every record under those tags. A 7.0 record under `_DMR_LAYOUT` whose declaration is missing gets it at the next write.
+- **The record is found by its URI** (2026-12-10): `layoutTags(symbols)` gives the tags `HEAD.SCHMA` maps to `https://domorium.com/gedcom/layout/v1`, else `_DMR_LAYOUT`; `readArrangement` takes the first record with an identifier under one of them and keeps its tag, writes rewrite it under that tag, a new record is written as `_DMR_LAYOUT`, reset removes the declaration of the record's tag, and the list, the counts, *Go to record*, the cursor and the previews leave out every record under those tags. A 7.0 record under `_DMR_LAYOUT` whose declaration is missing gets it at the next write.
 - **The long-press menu** opens after the click that follows the lifted finger (or 400 ms after the lift where none comes), because that click lands under the finger, where the menu is, and chose its first item. A press is asked first whether it has a menu, so a press with none keeps panning or dragging. A native `contextmenu` while a touch is down is held to the lift as well.
 - **Undo and the places the board holds.** A model that arrives after a write (not a refused one) replaces the places the board drew from, so an undo within the tab's debounce shows the text it brought back; a burst of arrow keys is written before an undo, a redo or the closing of the file. The harness delivers the model of a write 300 ms later and has its own undo and redo, as the tab does.
 - **Drawing again.** A scene that draws the same picture as the one shown changes nothing in the DOM; a changed scene keeps the element of each card whose content and size are unchanged and moves it, so its classes and the light on the rest carry over, and the card elements are removed with `refocusing` set so the light is not dropped through the focus leaving.

@@ -30,7 +30,7 @@ of the centre of its node. All places SHALL share one origin, `0 0`, which the f
 write puts at the centre of the card the whole file is laid out around at that moment,
 and which no later move shifts, whichever card moves.
 
-The record SHALL be found by the URI `https://domorium.com/gedcom/layout`: it is the first
+The record SHALL be found by the URI `https://domorium.com/gedcom/layout/v1`: it is the first
 top-level record with an identifier whose tag the file's `HEAD.SCHMA` maps to that URI,
 so that a program that renamed the tag still finds it, and where no tag maps to that URI,
 the first with the tag `_DMR_LAYOUT`. A new record SHALL be written with the tag
@@ -44,7 +44,7 @@ that identifier, the first of `@DMR_LAYOUT2@`, `@DMR_LAYOUT3@`, … that none ha
 - **THEN** the file holds `0 @DMR_LAYOUT@ _DMR_LAYOUT` with `1 _VERS 1` and a `_CARD` with a `_POS` for each of the seventeen people, one of them reading `0 0`, and no `_FAM`
 
 #### Scenario: A tag another program renamed
-- **WHEN** the file's `HEAD.SCHMA` holds `2 TAG _DL https://domorium.com/gedcom/layout`, the file holds `0 @X@ _DL` with its cards, and the reader moves a card
+- **WHEN** the file's `HEAD.SCHMA` holds `2 TAG _DL https://domorium.com/gedcom/layout/v1`, the file holds `0 @X@ _DL` with its cards, and the reader moves a card
 - **THEN** the graph is drawn from that record, the move rewrites its `_POS` line in place under `_DL`, and no `_DMR_LAYOUT` record is written
 
 #### Scenario: An identifier already taken
@@ -80,7 +80,7 @@ the same arrangement without this plugin:
   this plugin does. A form that changes what an existing line means SHALL raise
   `_VERS`.
 
-The declaration of the tag SHALL name `https://domorium.com/gedcom/layout`, where this
+The declaration of the tag SHALL name `https://domorium.com/gedcom/layout/v1`, where this
 form is described.
 
 #### Scenario: Another card size
@@ -110,7 +110,7 @@ more than one layout record, the first SHALL be read and written and the others 
 be left as they are.
 
 In a file whose `HEAD.GEDC.VERS` is a 7 version, the tag SHALL be declared in
-`HEAD.SCHMA` as `2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout`, under the file's
+`HEAD.SCHMA` as `2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout/v1`, under the file's
 `SCHMA` where it has one, else under a new `1 SCHMA` at the end of `HEAD`. A declaration
 already present, whatever its URI, SHALL be left as it is; a record under the tag
 `_DMR_LAYOUT` whose declaration is missing SHALL get it at the next write. A 5.5.1 file, and a file that
@@ -121,7 +121,7 @@ change no line outside the record and its declaration.
 
 #### Scenario: A first move in a 7.0 file
 - **WHEN** the reader moves a card in a GEDCOM 7.0 file with no `SCHMA` and no layout record
-- **THEN** the file gains `1 SCHMA` and its `2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout` at the end of `HEAD`, and the layout record right before `0 TRLR`, and its diagnostics are what they were
+- **THEN** the file gains `1 SCHMA` and its `2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout/v1` at the end of `HEAD`, and the layout record right before `0 TRLR`, and its diagnostics are what they were
 
 #### Scenario: A 5.5.1 file
 - **WHEN** the reader moves a card in a GEDCOM 5.5.1 file
@@ -134,6 +134,10 @@ change no line outside the record and its declaration.
 #### Scenario: CRLF
 - **WHEN** a file whose lines end with CR LF gains a layout record
 - **THEN** every line of the record and its declaration ends with CR LF
+
+#### Scenario: A group move changes its cards' lines
+- **WHEN** the reader moves five selected cards of an arranged file together
+- **THEN** only those five `_POS` lines differ in the file, in one change
 
 #### Scenario: A move changes one card's lines
 - **WHEN** the reader moves one card of an arranged file of 500 people, twice

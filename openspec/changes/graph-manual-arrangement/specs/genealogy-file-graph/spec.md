@@ -83,6 +83,55 @@ GEDCOM tab is in Graph mode and its file holds an arrangement.
 
 ## MODIFIED Requirements
 
+### Requirement: The reader selects several cards and moves them together
+
+In the graph of the whole file, with a mouse or a pen, the reader SHALL select several
+person cards at once, apart from the record the graph has selected:
+
+- Shift or Mod (Cmd on macOS, Ctrl elsewhere) and a click on a card SHALL add that card to
+  the selection, or take it out if it is in it, and SHALL neither select its record nor
+  change the record card;
+- a drag with Shift held that begins on the background SHALL draw a marquee, and every card
+  it touches SHALL join the selection when it is released; Escape during the drag SHALL
+  leave the selection as it was;
+- Escape, a plain click on a card — which selects its record as it does without this
+  requirement — and a click on the background SHALL clear the selection; so SHALL turning
+  the graph, choosing a branch, and the tab showing another mode or file.
+
+The selected cards SHALL be marked, distinctly from the selected record, and while two or
+more are selected the graph SHALL say how many, with a control that clears the selection.
+
+A drag that begins on a selected card SHALL move every selected card by one offset, a whole
+number of tenths of a unit, so that the distances between them are kept exactly; the nodes
+and lines joined to them SHALL follow while they move, and Escape before the release SHALL
+put them all back and write nothing. A family node with a place of its own SHALL move with
+them when all its spouses, or its lone parent, are selected. While a selected card has the
+keyboard focus, the arrow keys SHALL move every selected card as they move one. A group move
+SHALL be written as one change of the file and undone by one undo, and assistive technology
+SHALL be told how many cards were moved.
+
+In a branch, where no card moves, and on a touch screen, nothing SHALL be selected this way.
+
+#### Scenario: Two cards by modifier click
+- **WHEN** the reader Shift-clicks Pierre's card and then Mod-clicks Irène's
+- **THEN** both are selected, the graph says two are selected, and the record card still shows the record it showed before
+
+#### Scenario: A marquee
+- **WHEN** the reader holds Shift and drags across the background over three cards
+- **THEN** the three join the selection and the graph does not move
+
+#### Scenario: Moving the group
+- **WHEN** three cards are selected and the reader drags one of them two units to the right
+- **THEN** all three stand two units further right, every other card stands where it stood, the file changes in their three `_POS` lines only, and one Mod+Z puts all three back
+
+#### Scenario: A plain click clears
+- **WHEN** cards are selected and the reader clicks a card without a modifier
+- **THEN** the selection is cleared and that card's record is selected
+
+#### Scenario: A node goes with its spouses
+- **WHEN** Pierre and Marie are selected, their family's node has a place of its own, and the reader moves them
+- **THEN** the node moves by the same offset
+
 ### Requirement: Moving about the graph
 
 The reader SHALL be able to move the graph by dragging it, as the requirement on

@@ -18,11 +18,14 @@ The user's decisions, in their words and by date:
 - 2026-12-10, restating the rule: «если у карточки нет координаты, то применять к ней алгоритм и помогать поставить, после чего сохранить координаты, а иначе по выделенным координатам располагать»; asked when the places the algorithm chose are written, «При первом движении»; asked again where they live, «Отдельная запись (как в плане)».
 
 - 2026-12-10, after the format page's review: «По URI, иначе по тегу» — the record is found by the URI its tag is mapped to in `HEAD.SCHMA`, else by the tag `_DMR_LAYOUT`; the plugin writes `_DMR_LAYOUT` for a new record and rewrites an existing one under its own tag.
+- 2026-12-10, on the format's address: «да, добавляй /v1» — the URI is `https://domorium.com/gedcom/layout/v1`; a form that changes what an existing line means takes `/v2` and `_VERS 2`, a form that only adds tags keeps both. On more tags now: no — tags are added with the feature that writes them.
+- 2026-12-10, on selecting several cards: «групповое выделение надо делать в первой же версии»; «нужна не только рамка, но и при удерживании клавиши модификатора выделить несколько карточек кликом»; on a phone «пока нет» («на мобилке групповое выделение можно не реализовывать если это сейчас сложно»); family nodes follow their spouses; the record card keeps showing the record last chosen.
 - 2026-12-10, on the numbers: «пусть будут дробные и по умолчанию в каждое целое число может уместиться карточка и еще должно остаться место между карточками … Двигать их можно на 0.1» — a unit is a card and the gap to its neighbour, places are written to a tenth, and a card moves in tenths; the goal, «взять эти универсальные координаты и с помощью коэффициентов использовать в другом просмотрщике».
 
 The proposed scope:
 
 - **Moving a card.** In the graph of the whole file, a drag that begins on a person's card — mouse, pen or one finger — moves that card freely, into any generation or between them. Only that card moves; its family's node and lines follow it. Escape puts it back. A press that does not move is a click or a tap, as now.
+- **Selecting several cards and moving them together.** With a mouse or a pen in the graph of the whole file: Shift or Mod and a click adds a card to the selection or takes it out; a drag with Shift held that begins on the background draws a marquee whose cards join the selection; Escape, a plain click or a click on the background clears it. A drag on a selected card moves them all by one offset, a whole number of tenths, so their distances are kept; the arrow keys move them all; a family node with a place of its own moves with them when all its spouses (or its lone parent) are in the selection. One group move is one change of the file and one undo step. Not on a touch screen in this version.
 - **Moving a family node.** A drag on a family's node moves the node alone; its place is written. Its menu puts it back between the spouses.
 - **Moving the graph.** A drag on the background, two fingers anywhere, the middle mouse button or Space held anywhere, and in a branch a drag on a card. The wheel and the trackpad behave as now.
 - **The keyboard.** Arrow keys move a focused card a tenth of a unit, Shift a whole one, written as one move after 700 ms without a key.
@@ -58,12 +61,12 @@ The proposed scope:
 
 ## Non-goals
 
-- Selecting and moving several cards at once — by Shift and a click, a marquee drawn with Shift on the background, or by kinship — which is the next change. Alignment guides and a grid.
+- Selecting several cards on a touch screen, and selecting by kinship (ancestors, descendants). Alignment guides and a grid.
 - Several named arrangements of one file, or an arrangement per branch.
 - Reordering children or marriages by dragging, which would be an edit of the records.
 - Arranging the person's tree in the record detail, the timeline or the list.
 - Tidying an arranged file automatically. **Reset arrangement** returns it to the automatic layout.
-- The page at `https://domorium.com/gedcom/layout` that describes the form for other programs. It belongs to the site in lavich/domorium and is its own PR there, published before the release that writes the record.
+- The page at `https://domorium.com/gedcom/layout/v1` that describes the form for other programs. It belongs to the site in lavich/domorium and is its own PR there, published before the release that writes the record.
 - The positions of family nodes and lines in the record. A reading program routes its own lines between the cards.
 - The CHANGELOG entry, which the release PR adds.
 - Raising `minAppVersion`.
