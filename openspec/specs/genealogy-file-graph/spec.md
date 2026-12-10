@@ -55,6 +55,10 @@ where no card stands.
 
 The order of the cards in each row SHALL be chosen by laying the file out by family, as the family layout requires, to cross as few lines as the graph can find within the time budget the requirement on size gives it, brothers and sisters standing from the eldest at the left to the youngest at the right wherever that crosses no more lines than any other order the graph found; the cards are then placed as close above their children and below their parents as that order and the room between cards allow. Lines of one family SHALL leave its node, or its one parent's card, together and part only near the cards of the children, so that a family's children hang from one shared trunk. Several lines between the same two people, where they are related in more than one way, SHALL each be drawn and SHALL NOT lie over one another. No two cards SHALL overlap.
 
+In a file that holds an arrangement, the lines SHALL be drawn as
+`genealogy-graph-arrangement` says, the order of this requirement SHALL NOT be sought,
+and two cards SHALL overlap where the reader put them so.
+
 #### Scenario: The Curie file
 - **WHEN** the graph of `curie.ged` is shown whole
 - **THEN** eleven lines run from the families to the children, and no two of
@@ -132,7 +136,8 @@ The open field SHALL show how many cards match — «4 matches», or «No result
 where none does — and, once the reader has stepped, which match the view is on,
 as «3 / 4». Two buttons beside it, previous and next, and Enter and Shift+Enter
 in the field, SHALL move the view to the previous and the next match, in the
-order of the generations from the oldest and of the cards from the start of each: the
+order of the generations from the oldest and of the cards from the start of each — in an
+arranged file, of the cards' places across the generations and then along them: the
 first step forward goes to the first match and the first step back to the last,
 and each step past either end comes round to the other. The view SHALL centre on
 the card at a readable zoom, and the card SHALL carry a ring of its own, unlike
@@ -204,7 +209,8 @@ all their ancestors, all their descendants, and the spouses of everyone so shown
 No number of generations SHALL limit a branch and none SHALL be offered. The graph
 SHALL say whose branch it shows and how many of the file's people that is,
 SHALL return to the whole file on request, and SHALL show the rows of a branch
-without empty rows between them. Choosing Branch again on the person whose
+without empty rows between them — in an arranged file, its cards at the places the
+arrangement gives them, gaps included. Choosing Branch again on the person whose
 branch is shown SHALL return to the whole file, and that person's Branch SHALL
 read as pressed while their branch is shown. While the whole file is shown, no
 line about the scope SHALL be shown. A scope saved with numbers of generations
@@ -263,9 +269,9 @@ leaves it on SHALL be kept, the whole file included.
 
 ### Requirement: Moving about the graph
 
-The reader SHALL be able to move the graph by dragging it from anywhere, a card
-included; a press that moves before it is released SHALL NOT activate what it
-began on. A mouse wheel SHALL zoom around the pointer; a trackpad's two-finger
+The reader SHALL be able to move the graph by dragging it, as the requirement on
+moving the cards says which drags move the graph and which move a card; a press that
+moves before it is released SHALL NOT activate what it began on. A mouse wheel SHALL zoom around the pointer; a trackpad's two-finger
 scroll SHALL move the graph and its pinch SHALL zoom; buttons floating over the top
 corner of the graph, inside the same bordered box as the search icon, right after it, which
 stay where they are as it moves, SHALL zoom in and out. **Fit** SHALL show the whole scope where the zoom range allows, and
@@ -277,7 +283,8 @@ A graph restored with the workspace, or shown again after the tab was in another
 mode, SHALL be shown as it was left, unless the direction changed meanwhile, when it SHALL be opened as a graph never shown. Any other graph SHALL first be shown fitted
 to its view where it can then be read, and otherwise at a readable size around
 the first of these that is shown: the person the tab had selected when it was brought to the graph, the person whose branch it shows, the first card of the top
-row. An edit of the file SHALL leave the view where it is. Changing the scope
+row — in an arranged file, the card whose place comes first across the generations and
+then along them. An edit of the file SHALL leave the view where it is. Changing the scope
 SHALL show the new scope at a readable size around the person whose branch it now
 shows, or, on returning to the whole file, around the person whose branch it
 showed.
@@ -291,7 +298,7 @@ showed.
 - **THEN** the cards are drawn as coloured boxes without names or years
 
 #### Scenario: A drag that begins on a card
-- **WHEN** the reader presses on Marie's card, moves the pointer and releases it
+- **WHEN** a branch is shown and the reader presses on Marie's card, moves the pointer and releases it
 - **THEN** the graph has moved, and Marie is not selected
 
 #### Scenario: Choosing a branch
@@ -349,7 +356,9 @@ only the shapes in view and near it, and SHALL keep up with the pointer.
 On a phone the graph SHALL fill the screen's width, with no title or summary above the
 canvas, as the timeline of the file has none; the search icon SHALL be at least 44
 pixels square. The graph SHALL show no legend. Dragging with
-one finger SHALL move it and pinching with two SHALL zoom it; neither SHALL
+one finger SHALL move it — except that one finger on a card or a node of the whole file
+moves that card or node, as the requirement on moving the cards says — dragging with two
+SHALL move it wherever they begin, and pinching with two SHALL zoom it; none SHALL
 activate what it began on. Touching a card SHALL light that person and their
 family as pointing does and offer their **Branch**; touching it again SHALL select the person as activating does on a desktop, and
 open the right drawer on their card. Touching a family node SHALL show
@@ -383,7 +392,9 @@ across closing and reopening the workspace, unless the direction of the graph
 changed meanwhile, and SHALL stay on the file when it is renamed or moved, as the
 tab does.
 
-Nothing in the graph SHALL write to the file.
+Nothing in the graph SHALL write to the file, except a card or a node the reader moves
+and a reset of the arrangement, as the requirement on moving the cards and
+`genealogy-graph-arrangement` say.
 
 #### Scenario: Choosing it from the mode control
 - **WHEN** `curie.ged` is open in Source mode and the reader chooses Graph from
@@ -452,8 +463,10 @@ a family node SHALL select that family the same way, and show it in the record
 card; no card is marked while a family is selected.
 
 Every card and family node drawn SHALL be reachable with the keyboard, in the
-order of the rows and, within a row, from left to right; SHALL say whom it
-shows to assistive technology; and SHALL be activated with Enter or Space. A
+order of the rows and, within a row, from left to right — in a file that holds an
+arrangement, by its place across the generations and then along them; SHALL say whom it
+shows to assistive technology; and SHALL be activated with Enter, or with Space released
+when the graph was not dragged while it was held. A
 card's **Branch** choice SHALL be reachable with the keyboard too. A card or node
 given the focus SHALL be brought into view.
 
@@ -558,7 +571,8 @@ NOT be reachable meanwhile. The lines and family nodes SHALL not be shown while 
 cards move, and SHALL fade in as the cards arrive. A reader who asks for reduced
 motion, and a picture in which more than 400 cards are drawn before or after the
 change, SHALL see the change at once. Turning the graph moves the cards as the requirement on turning it says. Opening the graph, an edit of the file, the
-search and the zoom SHALL NOT move cards, and nothing in the motion SHALL lay the
+search and the zoom SHALL NOT move cards, other than the card the reader moves and the
+cards an edit of the layout record moves, as `genealogy-graph-arrangement` says, and nothing in the motion SHALL lay the
 graph out again.
 
 #### Scenario: Choosing Branch
@@ -600,6 +614,10 @@ SHALL be drawn hollow where no marriage is dated. Spouses who stand in different
 generations SHALL still be joined through their family node. A family with
 one parent in the graph SHALL have no node, and its lines SHALL leave from that
 parent's card.
+
+In a file that holds an arrangement, each card SHALL stand where the arrangement places
+it, in any row or between rows, and the rules above on rows, sides and nodes SHALL give
+way to `genealogy-graph-arrangement`.
 
 #### Scenario: Pierre and Marie
 - **WHEN** the graph of `curie.ged` is shown
@@ -784,3 +802,140 @@ never shown.
 - **WHEN** the reader taps the Direction button on a phone
 - **THEN** the button is at least 44 pixels square and the menu of four
   directions opens, each choice reachable by touch
+
+### Requirement: The reader moves the cards
+
+In the graph of the whole file, a drag that begins on a person's card — with the
+primary mouse button, a pen or one finger — SHALL move that card, following the pointer
+freely in every direction, into any generation or between generations; nothing about
+generations SHALL limit where a card goes, since a person the file does not yet tie to
+the rest may belong to any. Only that card SHALL move; the nodes and lines joined to it SHALL
+follow it while it moves. Releasing it SHALL leave the card where it was released and write the
+arrangement into the file, as `genealogy-graph-arrangement` says; no other card SHALL
+move. Escape before the release SHALL put the card back and write nothing. A press that
+does not move past the threshold of a drag SHALL be a click or a tap on the card, as
+without this requirement.
+
+A drag that begins on a family's node in the whole file SHALL move that node alone, no
+card with it, its joins and lines following; releasing it SHALL leave the node there and
+write its place. The node's menu, opened by a secondary click or a long press on it, SHALL
+offer **Put the node back between the spouses** while the node has a place of its own.
+
+The graph SHALL still be moved:
+
+- by a drag that begins on the background;
+- by a drag of two fingers, and zoomed by their pinch, wherever they begin;
+- by a drag with the middle mouse button, or with Space held while the pointer is over the
+  graph, wherever it begins, a card included;
+- in a branch, by a drag that begins on a card, which moves no card there;
+- by the wheel and the trackpad as the requirement on moving about the graph says.
+
+While a person's card has the keyboard focus in the graph of the whole file, an arrow
+key SHALL move that card a tenth of a unit of the arrangement in the arrow's direction,
+as the graph is drawn, and a whole unit with Shift;
+the moves SHALL be written as one move when no arrow has been pressed for 700
+milliseconds, the card SHALL keep the focus, and assistive technology SHALL be told that
+the card was moved, by name and without coordinates. The same keys SHALL move a focused
+family node. An undo or a redo SHALL write a burst not yet written first.
+
+A secondary click on the canvas, and a long press that does not move on a touch screen,
+SHALL open the graph's menu, in a branch as well, which SHALL hold **Reset arrangement**
+while the file holds an arrangement; the menu of a long press SHALL open when the finger
+is lifted, and lifting it SHALL choose nothing. **Reset arrangement** SHALL also be a command, available while the active
+GEDCOM tab is in Graph mode and its file holds an arrangement.
+
+#### Scenario: Moving a card
+- **WHEN** the reader presses on Irène's card, drags it two units to the right and one unit down, and releases it
+- **THEN** Irène's card stands two units to the right and one unit below where it was, every other card stands where it stood, a line still joins her to her parents' family, and Irène is not selected
+
+#### Scenario: Into another generation
+- **WHEN** the reader drags the card of a person the file ties to no family up into the row of Marie's parents
+- **THEN** the card stands level with the cards of Marie's parents, where it was released
+
+#### Scenario: A drag on the background
+- **WHEN** the reader drags the background
+- **THEN** the graph moves, and the file is byte for byte what it was
+
+#### Scenario: Space held
+- **WHEN** the reader holds Space and drags from Marie's card
+- **THEN** the graph moves, no card moves, Marie is not selected, and the file is byte for byte what it was
+
+#### Scenario: Moving a node
+- **WHEN** the reader drags the node between Pierre and Marie down by half a unit
+- **THEN** the node stands there, Pierre's and Marie's cards stand where they stood, and the lines to Irène and Ève leave the node from its new place
+
+#### Scenario: Two fingers on a card
+- **WHEN** the reader drags with two fingers that begin on Marie's card
+- **THEN** the graph moves and no card moves
+
+#### Scenario: Escape
+- **WHEN** the reader drags Irène's card and presses Escape before releasing it
+- **THEN** Irène's card stands where it stood, and the file is byte for byte what it was
+
+#### Scenario: By the keyboard
+- **WHEN** Irène's card has the focus in a graph running from top to bottom, and the reader presses the right arrow ten times and waits
+- **THEN** Irène's card stands one unit further to the right, the file changed once, and Irène's card still has the focus
+
+#### Scenario: In a branch
+- **WHEN** the reader chooses Marie's branch and drags from Irène's card
+- **THEN** the graph moves, no card moves, and the file is byte for byte what it was
+
+#### Scenario: Reset
+- **WHEN** the file holds an arrangement and the reader chooses Reset arrangement in the graph's menu
+- **THEN** the graph is laid out as it was before the first move
+
+### Requirement: The reader selects several cards and moves them together
+
+In the graph of the whole file, with a mouse or a pen, the reader SHALL select several
+person cards at once, apart from the record the graph has selected:
+
+- Shift or Mod (Command on macOS, Control elsewhere) and a click on a card SHALL add that card to
+  the selection, or take it out if it is in it, and SHALL neither select its record nor
+  change the record card;
+- a drag with Shift held that begins on the background SHALL draw a marquee, and every card
+  it touches SHALL join the selection when it is released; Escape during the drag SHALL
+  leave the selection as it was;
+- Escape, while the pointer is over the graph or the focus is in it, SHALL clear the
+  selection, except where the key is a text field's or closes a menu or a dialog, which it
+  SHALL be left to; a plain click on a card — which selects its record as it does without
+  this requirement — and a click on the background SHALL clear it too; so SHALL turning
+  the graph, choosing a branch, and the tab showing another mode or file.
+
+The selected cards SHALL be marked, distinctly from the selected record, and while two or
+more are selected the graph SHALL say how many, and announce the count and its clearing to
+assistive technology, with a control that clears the selection.
+
+A drag that begins on a selected card, with or without Shift or Mod held, SHALL move every
+selected card by one offset, a whole
+number of tenths of a unit, so that the distances between them are kept exactly; the nodes
+and lines joined to them SHALL follow while they move, and Escape before the release SHALL
+put them all back and write nothing. A drag that begins on a card that is not selected
+SHALL move that card alone and leave the selection as it is; with Shift or Mod held, a
+drag that begins on a card that is not selected SHALL do nothing. A family node with a place of its own SHALL move with
+them when all its spouses, or its lone parent, are selected. While a selected card has the
+keyboard focus, the arrow keys SHALL move every selected card as they move one. A group move
+SHALL be written as one change of the file and undone by one undo, and assistive technology
+SHALL be told how many cards were moved, once for a burst of arrow keys, when it is
+written.
+
+In a branch, where no card moves, and on a touch screen, nothing SHALL be selected this way.
+
+#### Scenario: Two cards by modifier click
+- **WHEN** the reader Shift-clicks Pierre's card and then Mod-clicks Irène's
+- **THEN** both are selected, the graph says two are selected, and the record card still shows the record it showed before
+
+#### Scenario: A marquee
+- **WHEN** the reader holds Shift and drags across the background over three cards
+- **THEN** the three join the selection and the graph does not move
+
+#### Scenario: Moving the group
+- **WHEN** three cards are selected and the reader drags one of them two units to the right
+- **THEN** all three stand two units further right, every other card stands where it stood, the file changes in their three `_POS` lines only, and one Mod+Z puts all three back
+
+#### Scenario: A plain click clears
+- **WHEN** cards are selected and the reader clicks a card without a modifier
+- **THEN** the selection is cleared and that card's record is selected
+
+#### Scenario: A node goes with its spouses
+- **WHEN** Pierre and Marie are selected, their family's node has a place of its own, and the reader moves them
+- **THEN** the node moves by the same offset

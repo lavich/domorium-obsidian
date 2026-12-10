@@ -81,8 +81,6 @@ GEDCOM tab is in Graph mode and its file holds an arrangement.
 - **WHEN** the file holds an arrangement and the reader chooses Reset arrangement in the graph's menu
 - **THEN** the graph is laid out as it was before the first move
 
-## MODIFIED Requirements
-
 ### Requirement: The reader selects several cards and moves them together
 
 In the graph of the whole file, with a mouse or a pen, the reader SHALL select several
@@ -138,6 +136,8 @@ In a branch, where no card moves, and on a touch screen, nothing SHALL be select
 #### Scenario: A node goes with its spouses
 - **WHEN** Pierre and Marie are selected, their family's node has a place of its own, and the reader moves them
 - **THEN** the node moves by the same offset
+
+## MODIFIED Requirements
 
 ### Requirement: Moving about the graph
 
