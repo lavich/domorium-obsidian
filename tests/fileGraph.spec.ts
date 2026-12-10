@@ -17,6 +17,7 @@ async function mountGraph(page: Page, options: GraphOptions = {}): Promise<numbe
 const person = (page: Page, xref: string) => page.locator(`.gedcom-fg-person[data-p="${xref}"]`);
 const card = (page: Page, xref: string) => page.locator(`[data-card="${xref}"]`);
 const node = (page: Page, family: string) => page.locator(`[data-node="${family}"]`);
+const text = (page: Page) => page.evaluate(() => window.graph.text());
 const opened = (page: Page) => page.evaluate(() => window.graph.calls.opened);
 const zoom = (page: Page) => page.evaluate(() => window.graph.board?.view()?.k ?? NaN);
 
@@ -275,13 +276,14 @@ test.describe("the graph of a file", () => {
     expect(await zoom(page)).toBeCloseTo(k * 1.2, 6);
   });
 
-  test("moves with a drag begun on a card, and opens nothing", async ({ page }) => {
+  test("moves with a drag begun on the background, and opens nothing", async ({ page }) => {
     await mountGraph(page);
     const before = await card(page, "@I1@").locator(".gedcom-fg-card-bg").boundingBox();
-    const at = { x: (before?.x ?? 0) + 20, y: (before?.y ?? 0) + 10 };
+    const canvas = await page.locator(".gedcom-fg-canvas").boundingBox();
+    const at = { x: (canvas?.x ?? 0) + 6, y: (canvas?.y ?? 0) + (canvas?.height ?? 0) - 6 };
     await page.mouse.move(at.x, at.y);
     await page.mouse.down();
-    await page.mouse.move(at.x + 60, at.y + 40, { steps: 5 });
+    await page.mouse.move(at.x + 60, at.y - 40, { steps: 5 });
     await page.mouse.up();
 
     const after = await card(page, "@I1@").locator(".gedcom-fg-card-bg").boundingBox();
@@ -290,6 +292,20 @@ test.describe("the graph of a file", () => {
     expect(await opened(page)).toEqual([]);
     await card(page, "@I1@").click();
     expect(await opened(page)).toEqual(["@I1@"]);
+  });
+
+  test("moves a branch with a drag begun on a card", async ({ page }) => {
+    await mountGraph(page, { scope: { focus: "@I12@" } });
+    const before = await card(page, "@I12@").locator(".gedcom-fg-card-bg").boundingBox();
+    const at = { x: (before?.x ?? 0) + 20, y: (before?.y ?? 0) + 10 };
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 60, at.y + 40, { steps: 5 });
+    await page.mouse.up();
+
+    const after = await card(page, "@I12@").locator(".gedcom-fg-card-bg").boundingBox();
+    expect((after?.x ?? 0) - (before?.x ?? 0)).toBeCloseTo(60, 0);
+    expect(await text(page)).not.toContain("_DMR_LAYOUT");
   });
 
   test("opens a card, its branch and a family node from the keyboard", async ({ page }) => {
@@ -557,6 +573,121 @@ for (const viewport of [{ width: 1400, height: 900 }, { width: 390, height: 844 
   });
 }
 
+const body = (page: Page, xref: string) => card(page, xref).locator(".gedcom-fg-card-bg");
+
+async function boxes(page: Page, xrefs: string[]): Promise<Map<string, { x: number; y: number; width: number; height: number }>> {
+  const found = new Map<string, { x: number; y: number; width: number; height: number }>();
+  for (const xref of xrefs) {
+    const box = await body(page, xref).boundingBox();
+    if (box) {
+      found.set(xref, box);
+    }
+  }
+  return found;
+}
+
+async function dragFrom(page: Page, at: { x: number; y: number }, by: { x: number; y: number }): Promise<void> {
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + by.x / 2, at.y + by.y / 2, { steps: 4 });
+  await page.mouse.move(at.x + by.x, at.y + by.y, { steps: 4 });
+  await page.mouse.up();
+}
+
+const PEOPLE = ["@I1@", "@I2@", "@I9@", "@I8@", "@I12@", "@I17@"];
+
+test.describe("moving cards in the graph of a file", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+  });
+
+  test("moves a card across a generation, leaving the others and joining its family's line to it", async ({ page }) => {
+    await mountGraph(page);
+    const before = await boxes(page, PEOPLE);
+    const at = await centreOf(page, '[data-card="@I12@"] .gedcom-fg-card-bg');
+    const k = await zoom(page);
+    await dragFrom(page, at, { x: 120, y: -160 * k * 1.5 });
+
+    const after = await boxes(page, PEOPLE);
+    for (const xref of PEOPLE.filter((one) => one !== "@I12@")) {
+      expect(Math.abs((after.get(xref)?.x ?? NaN) - (before.get(xref)?.x ?? NaN)), xref).toBeLessThan(8 * k + 1);
+      expect(Math.abs((after.get(xref)?.y ?? NaN) - (before.get(xref)?.y ?? NaN)), xref).toBeLessThan(8 * k + 1);
+    }
+    expect((after.get("@I12@")?.x ?? 0) - (before.get("@I12@")?.x ?? 0)).toBeCloseTo(120, -1);
+    expect((after.get("@I12@")?.y ?? 0) - (before.get("@I12@")?.y ?? 0)).toBeCloseTo(-160 * k * 1.5, -1);
+    expect(await text(page)).toContain("0 @DMR_LAYOUT@ _DMR_LAYOUT");
+    expect(await opened(page)).toEqual([]);
+    const line = await page.locator('.gedcom-fg-line[data-child="@I12@"]').boundingBox();
+    const moved = after.get("@I12@");
+    expect(Math.abs((line?.y ?? 0) - ((moved?.y ?? 0) + (moved?.height ?? 0)))).toBeLessThan(6);
+  });
+
+  test("moves a family's node alone, writing a place for it", async ({ page }) => {
+    await mountGraph(page);
+    const before = await boxes(page, PEOPLE);
+    const k = await zoom(page);
+    const at = await centreOf(page, '[data-node="@F3@"] circle');
+    await dragFrom(page, at, { x: 0, y: 160 * k });
+
+    const after = await boxes(page, PEOPLE);
+    for (const xref of PEOPLE) {
+      expect(Math.abs((after.get(xref)?.x ?? NaN) - (before.get(xref)?.x ?? NaN)), xref).toBeLessThan(8 * k + 1);
+      expect(Math.abs((after.get(xref)?.y ?? NaN) - (before.get(xref)?.y ?? NaN)), xref).toBeLessThan(8 * k + 1);
+    }
+    expect(await text(page)).toContain("1 _FAM @F3@");
+    expect(await text(page)).not.toContain("_FAM @F1@");
+  });
+
+  test("pans with a drag begun on a card while Space is held, and writes nothing", async ({ page }) => {
+    await mountGraph(page);
+    const before = await body(page, "@I1@").boundingBox();
+    const canvas = await page.locator(".gedcom-fg-canvas").boundingBox();
+    await page.mouse.move((canvas?.x ?? 0) + 20, (canvas?.y ?? 0) + 20);
+    await page.keyboard.down("Space");
+    const at = await centreOf(page, '[data-card="@I1@"] .gedcom-fg-card-bg');
+    await dragFrom(page, at, { x: 80, y: 30 });
+    await page.keyboard.up("Space");
+
+    const after = await body(page, "@I1@").boundingBox();
+    expect((after?.x ?? 0) - (before?.x ?? 0)).toBeCloseTo(80, -1);
+    expect(await text(page)).not.toContain("_DMR_LAYOUT");
+    expect(await opened(page)).toEqual([]);
+  });
+
+  test("resets from the menu of the canvas, restoring the text as it was", async ({ page }) => {
+    await mountGraph(page);
+    const original = await text(page);
+    const at = await centreOf(page, '[data-card="@I12@"] .gedcom-fg-card-bg');
+    await dragFrom(page, at, { x: 100, y: 0 });
+    expect(await text(page)).not.toBe(original);
+
+    const canvas = await page.locator(".gedcom-fg-canvas").boundingBox();
+    await page.mouse.click((canvas?.x ?? 0) + 6, (canvas?.y ?? 0) + (canvas?.height ?? 0) - 6, { button: "right" });
+    await page.locator(".harness-menu .menu-item", { hasText: "Reset arrangement" }).click();
+
+    expect(await text(page)).toBe(original);
+  });
+
+  test("turns the arranged graph without writing, the picture turned and its distances kept", async ({ page }) => {
+    await mountGraph(page);
+    const at = await centreOf(page, '[data-card="@I12@"] .gedcom-fg-card-bg');
+    await dragFrom(page, at, { x: 200, y: 0 });
+    const written = await text(page);
+    const offset = async (): Promise<{ x: number; y: number }> => {
+      const [a, b] = await Promise.all([body(page, "@I12@").boundingBox(), body(page, "@I2@").boundingBox()]);
+      return { x: ((a?.x ?? 0) + (a?.width ?? 0) / 2 - (b?.x ?? 0) - (b?.width ?? 0) / 2) / (await zoom(page)), y: ((a?.y ?? 0) + (a?.height ?? 0) / 2 - (b?.y ?? 0) - (b?.height ?? 0) / 2) / (await zoom(page)) };
+    };
+    const straight = await offset();
+    await page.evaluate(() => window.graph.board?.setDirection("LR", true));
+    await page.waitForTimeout(700);
+    const turned = await offset();
+
+    expect(await text(page)).toBe(written);
+    expect(turned.x).toBeCloseTo(straight.y, -1);
+    expect(turned.y).toBeCloseTo(straight.x, -1);
+  });
+});
+
 test.describe("the graph of a file on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -627,6 +758,42 @@ test.describe("the graph of a file on a phone", () => {
     await expect.poll(() => zoom(page)).toBeCloseTo(before * 3, 1);
     expect(await opened(page)).toEqual([]);
     expect(await page.evaluate(() => window.scrollX + window.scrollY)).toBe(0);
+  });
+});
+
+test.describe("moving cards on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  async function swipe(page: Page, from: { x: number; y: number }, by: { x: number; y: number }): Promise<void> {
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: from.x, y: from.y, id: 1 }] });
+    for (const step of [0.3, 0.6, 1]) {
+      await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: from.x + by.x * step, y: from.y + by.y * step, id: 1 }] });
+    }
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  }
+
+  test("moves a card with one finger on it, and the graph with one finger on the background", async ({ page }) => {
+    await mountGraph(page, { phone: true, around: "@I1@" });
+    const marie = await body(page, "@I1@").boundingBox();
+    const pierre = await body(page, "@I2@").boundingBox();
+    const at = await centreOf(page, '[data-card="@I1@"] .gedcom-fg-card-bg');
+    await swipe(page, at, { x: 0, y: 60 });
+
+    await expect.poll(() => text(page)).toContain("_DMR_LAYOUT");
+    const movedMarie = await body(page, "@I1@").boundingBox();
+    const samePierre = await body(page, "@I2@").boundingBox();
+    expect((movedMarie?.y ?? 0) - (marie?.y ?? 0)).toBeCloseTo(60, -1);
+    expect(Math.abs((samePierre?.y ?? 0) - (pierre?.y ?? 0))).toBeLessThan(12);
+
+    const written = await text(page);
+    const before = await body(page, "@I2@").boundingBox();
+    const canvas = await page.locator(".gedcom-fg-canvas").boundingBox();
+    await swipe(page, { x: (canvas?.x ?? 0) + 6, y: (canvas?.y ?? 0) + (canvas?.height ?? 0) - 6 }, { x: 0, y: -50 });
+    const after = await body(page, "@I2@").boundingBox();
+
+    expect(await text(page)).toBe(written);
+    expect((after?.y ?? 0) - (before?.y ?? 0)).toBeCloseTo(-50, -1);
   });
 });
 

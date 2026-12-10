@@ -28,16 +28,16 @@ This change archives after `undo-redo-everywhere`, which lets a move be undone o
 
 ## 5. The plugin's edges
 
-- [ ] 5.1 In `src/GedcomView.ts`, implement `arrange` and `resetArrangement` with `arrangementEdit`/`resetEdit`, dispatching `toCodeMirrorChanges` with `userEvent: "input.gedcom"`, composing the edit again against the current text when the version is stale and applying it once more, and on a second refusal raising a `Notice` that says the arrangement was not saved to the file and why. Verify with `npm run typecheck`, and by the undo check in the PR's test plan: two quick moves undone one at a time with Mod+Z on the graph
-- [ ] 5.2 Add the **Reset arrangement** command to `src/commands.ts` and `src/main.ts`, offered in Graph mode while the file holds an arrangement; expect it in `src/commands.test.ts`. Verify with `npm run test`
-- [ ] 5.3 Wrap `renameReference` in `src/GedcomView.ts` so that `renameEdits` are dispatched with the service's rename as one change. Cover the composed edit in `src/desk/arrangement.test.ts`. Verify with `npm run test`
-- [ ] 5.4 Add the menu item, the command, the notice and the announcement to `src/i18n/en.json` and `src/i18n/ru.json`; `src/i18n/i18n.test.ts` keeps the two in step. Verify with `npm run test`
-- [ ] 5.5 In `harness/fileGraph.ts` and `harness/fileViews.ts`, write through a text tab so that a move changes the harness's text, and expose the text to the specs. Verify with `npm run typecheck`
-- [ ] 5.6 In `tests/fileGraph.spec.ts`, update the spec that expects a drag on a card to pan (near line 278) to use the background or a branch, and check the phone and box-width specs still pass; add: drag a card across a generation and check its place, the other cards unmoved and the line to its family; drag a family node and check the spouses unmoved; Space+drag from a card pans; drop a card and check the text gained the record; reset and check the text is as before; turn the graph and check the place read along the turned axes; a phone-width drag with one finger on a card and with two. Verify with `npm run test:browser`
+- [x] 5.1 In `src/GedcomView.ts`, implement `arrange` and `resetArrangement` with `arrangementEdit`/`resetEdit`, dispatching `toCodeMirrorChanges` with `userEvent: "input.gedcom"`, composing the edit again against the current text when the version is stale and applying it once more, and on a second refusal raising a `Notice` that says the arrangement was not saved to the file and why. Verify with `npm run typecheck`, and by the undo check in the PR's test plan: two quick moves undone one at a time with Mod+Z on the graph
+- [x] 5.2 Add the **Reset arrangement** command to `src/commands.ts` and `src/main.ts`, offered in Graph mode while the file holds an arrangement; expect it in `src/commands.test.ts`. Verify with `npm run test`
+- [x] 5.3 Wrap `renameReference` in `src/GedcomView.ts` so that `renameEdits` are dispatched with the service's rename as one change. Cover the composed edit in `src/desk/arrangement.test.ts`. Verify with `npm run test`
+- [x] 5.4 Add the menu item, the command, the notice and the announcement to `src/i18n/en.json` and `src/i18n/ru.json`; `src/i18n/i18n.test.ts` keeps the two in step. Verify with `npm run test`
+- [x] 5.5 In `harness/fileGraph.ts` and `harness/fileViews.ts`, write through a text tab so that a move changes the harness's text, and expose the text to the specs. Verify with `npm run typecheck`
+- [x] 5.6 In `tests/fileGraph.spec.ts`, update the spec that expects a drag on a card to pan (near line 278) to use the background or a branch, and check the phone and box-width specs still pass; add: drag a card across a generation and check its place, the other cards unmoved and the line to its family; drag a family node and check the spouses unmoved; Space+drag from a card pans; drop a card and check the text gained the record; reset and check the text is as before; turn the graph and check the place read along the turned axes; a phone-width drag with one finger on a card and with two. Verify with `npm run test:browser`
 
 ## 6. Documentation
 
-- [ ] 6.1 Describe moving cards and family nodes, what moves the graph, reset, and what the record writes into the file in `docs/usage.md`, and mention arranging the graph in the overview in `README.md`. Verify by reading both against the specs
+- [x] 6.1 Describe moving cards and family nodes, what moves the graph, reset, and what the record writes into the file in `docs/usage.md`, and mention arranging the graph in the overview in `README.md`. Verify by reading both against the specs
 
 ## 7. Gate
 

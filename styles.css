@@ -1766,8 +1766,21 @@ button.gedcom-fg-pop-open {
   -webkit-user-select: none;
 }
 
-.gedcom-fg-canvas.is-dragging {
+.gedcom-fg-canvas.is-dragging,
+.gedcom-fg-canvas.is-moving {
   cursor: grabbing;
+}
+
+.gedcom-fg-person.is-moving {
+  opacity: 0.92;
+}
+
+.gedcom-fg-live {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .gedcom-fg-svg {
