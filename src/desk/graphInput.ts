@@ -30,7 +30,9 @@ export interface GraphInputHost {
   dragged(grab: Grab, dx: number, dy: number): void;
   dropped(grab: Grab, dx: number, dy: number): void;
   cancelled(grab: Grab): void;
-  /** A secondary click, or a press held without moving, at this point. */
+  /** Whether a secondary click, or a press held without moving, has a menu to open there. */
+  hasMenu(event: { target: EventTarget | null }): boolean;
+  /** A secondary click, or a press held without moving and then lifted, at this point. */
   menu(event: { clientX: number; clientY: number; target: EventTarget | null }): void;
 }
 
@@ -41,6 +43,8 @@ export class GraphInput {
   private drag: { id: number; x: number; y: number; vx: number; vy: number; moving: boolean } | null = null;
   private card: { id: number; grab: Grab; x: number; y: number; moving: boolean; dx: number; dy: number } | null = null;
   private press: number | null = null;
+  private pendingMenu: { clientX: number; clientY: number; target: EventTarget | null } | null = null;
+  private abort: AbortController | null = null;
   private over = false;
   private space = false;
   private spaceUsed = false;
@@ -65,31 +69,51 @@ export class GraphInput {
   listen(): void {
     const el = this.host.el;
     const view = el.ownerDocument.defaultView;
-    el.addEventListener("pointerdown", (event) => this.pressed(event));
-    el.addEventListener("pointermove", (event) => this.moved(event));
-    el.addEventListener("pointerup", (event) => this.lift(event, false));
-    el.addEventListener("pointercancel", (event) => this.lift(event, true));
+    this.abort?.abort();
+    const { signal } = (this.abort = new AbortController());
+    el.addEventListener("pointerdown", (event) => this.pressed(event), { signal });
+    el.addEventListener("pointermove", (event) => this.moved(event), { signal });
+    el.addEventListener("pointerup", (event) => this.lift(event, false), { signal });
+    el.addEventListener("pointercancel", (event) => this.lift(event, true), { signal });
     el.addEventListener("pointerenter", () => {
       this.over = true;
-    });
+    }, { signal });
     el.addEventListener("pointerleave", (event) => {
       this.over = false;
       if (event.pointerType === "touch" || this.drag || this.card) {
         return;
       }
       this.host.left();
-    });
-    el.addEventListener("contextmenu", (event) => {
-      event.preventDefault();
-      this.host.menu(event);
-    });
-    view?.addEventListener("keydown", (event) => this.keyed(event, true));
-    view?.addEventListener("keyup", (event) => this.keyed(event, false));
-    el.addEventListener("wheel", (event) => this.wheeled(event), { passive: false });
+    }, { signal });
+    el.addEventListener("contextmenu", (event) => this.contextMenu(event), { signal });
+    view?.addEventListener("keydown", (event) => this.keyed(event, true), { signal, capture: true });
+    view?.addEventListener("keyup", (event) => this.keyed(event, false), { signal, capture: true });
+    el.addEventListener("wheel", (event) => this.wheeled(event), { passive: false, signal });
     for (const type of ["touchstart", "touchmove"] as const) {
       // Obsidian opens a side panel on a swipe it sees; the graph pans on its own.
-      el.addEventListener(type, (event) => event.stopPropagation(), { passive: true });
+      el.addEventListener(type, (event) => event.stopPropagation(), { passive: true, signal });
     }
+  }
+
+  /** Lets go of the window the keys were heard on, and of a press still waiting. */
+  dispose(): void {
+    this.abort?.abort();
+    this.abort = null;
+    this.clearPress();
+  }
+
+  private contextMenu(event: MouseEvent): void {
+    if (this.host.onControls(event.target)) {
+      return;
+    }
+    event.preventDefault();
+    if (this.down.size > 0 && this.pointer !== "mouse") {
+      this.pendingMenu ??= event;
+      this.card = null;
+      this.drag = null;
+      return;
+    }
+    this.host.menu(event);
   }
 
   private local(event: { clientX: number; clientY: number }): Point {
@@ -99,11 +123,16 @@ export class GraphInput {
 
   private keyed(event: KeyboardEvent, down: boolean): void {
     if (event.key === "Escape" && down && this.card?.moving) {
+      event.preventDefault();
+      event.stopPropagation();
       this.cancelCard();
       return;
     }
     if (event.key !== " ") {
       return;
+    }
+    if (down && !event.repeat) {
+      this.spaceUsed = false;
     }
     if (!down) {
       this.space = false;
@@ -113,9 +142,6 @@ export class GraphInput {
     const target = event.target instanceof Element ? event.target : null;
     if (!this.over || target?.closest("input, textarea, select, [contenteditable]")) {
       return;
-    }
-    if (!this.space) {
-      this.spaceUsed = false;
     }
     this.space = true;
     this.host.el.addClass("is-space");
@@ -141,6 +167,14 @@ export class GraphInput {
   private lift(event: PointerEvent, cancelled: boolean): void {
     this.clearPress();
     this.down.delete(event.pointerId);
+    const menu = this.pendingMenu;
+    this.pendingMenu = null;
+    if (menu) {
+      this.swallow = true;
+      if (!cancelled) {
+        this.host.menu(menu);
+      }
+    }
     const card = this.card;
     if (card && card.id === event.pointerId) {
       this.card = null;
@@ -208,11 +242,10 @@ export class GraphInput {
         this.press = (this.host.el.ownerDocument.defaultView ?? window).setTimeout(() => {
           this.press = null;
           const still = !(this.card?.moving || this.drag?.moving);
-          if (still && this.down.size === 1) {
+          if (still && this.down.size === 1 && this.host.hasMenu(held)) {
             this.card = null;
             this.drag = null;
-            this.swallow = true;
-            this.host.menu(held);
+            this.pendingMenu = held;
           }
         }, LONG_PRESS);
       }

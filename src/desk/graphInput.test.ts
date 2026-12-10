@@ -8,7 +8,7 @@ let el: HTMLElement;
 let card: HTMLElement;
 let view: { x: number; y: number; k: number };
 let grabbing: Grab | null;
-let fn: Record<"apply" | "dragged" | "dropped" | "cancelled" | "menu" | "grab", ReturnType<typeof vi.fn>>;
+let fn: Record<"apply" | "dragged" | "dropped" | "cancelled" | "menu" | "hasMenu" | "grab", ReturnType<typeof vi.fn>>;
 let input: GraphInput;
 
 const pointer = (type: string, target: Element, init: PointerEventInit = {}): void => {
@@ -37,6 +37,7 @@ beforeEach(() => {
     dropped: vi.fn(),
     cancelled: vi.fn(),
     menu: vi.fn(),
+    hasMenu: vi.fn(() => true),
     grab: vi.fn((event: PointerEvent) => (event.target === card ? grabbing : null)),
   };
   const host: GraphInputHost = {
@@ -46,7 +47,7 @@ beforeEach(() => {
     zoomAt: vi.fn(),
     panBy: vi.fn(),
     hideTip: vi.fn(),
-    onControls: () => false,
+    onControls: (target: EventTarget | null) => target instanceof Element && target.closest(".dock") !== null,
     hovered: vi.fn(),
     left: vi.fn(),
     ...fn,
@@ -170,6 +171,47 @@ describe("Space", () => {
   });
 });
 
+describe("Space and Escape and letting go", () => {
+  it("forgets a drag the last time Space was held even where the pointer has left the graph", () => {
+    el.dispatchEvent(new PointerEvent("pointerenter"));
+    keys("keydown", " ");
+    pointer("pointerdown", el, { clientX: 0, clientY: 0 });
+    pointer("pointermove", el, { clientX: 30, clientY: 0 });
+    pointer("pointerup", el, { clientX: 30, clientY: 0 });
+    keys("keyup", " ");
+    expect(input.spaceDragged()).toBe(true);
+    el.dispatchEvent(new PointerEvent("pointerleave"));
+
+    keys("keydown", " ");
+    expect(input.spaceDragged()).toBe(false);
+    keys("keyup", " ");
+  });
+
+  it("is kept from Obsidian when it puts a card back", () => {
+    grabbing = { id: "@I1@", node: false };
+    pointer("pointerdown", card, { clientX: 10, clientY: 10 });
+    pointer("pointermove", card, { clientX: 60, clientY: 10 });
+    const outer = vi.fn();
+    document.addEventListener("keydown", outer);
+    const event = keys("keydown", "Escape");
+    document.removeEventListener("keydown", outer);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(outer).not.toHaveBeenCalled();
+  });
+
+  it("stops hearing the window once disposed", () => {
+    input.dispose();
+    el.dispatchEvent(new PointerEvent("pointerenter"));
+    keys("keydown", " ");
+    pointer("pointerdown", el, { clientX: 0, clientY: 0 });
+    pointer("pointermove", el, { clientX: 30, clientY: 0 });
+
+    expect(el.classList.contains("is-space")).toBe(false);
+    expect(fn.apply).not.toHaveBeenCalled();
+  });
+});
+
 describe("a press on the background", () => {
   it("still pans the graph", () => {
     pointer("pointerdown", el, { clientX: 10, clientY: 10 });
@@ -188,13 +230,71 @@ describe("the menu", () => {
     expect(fn.menu).toHaveBeenCalledWith(event);
   });
 
-  it("opens on a touch held without moving, and the lift is no click", () => {
+  it("opens on a touch held without moving only when the finger is lifted, and the lift is no click", () => {
     pointer("pointerdown", card, { clientX: 10, clientY: 10, pointerType: "touch" });
     vi.advanceTimersByTime(600);
+    expect(fn.menu).not.toHaveBeenCalled();
     pointer("pointerup", card, { clientX: 10, clientY: 10, pointerType: "touch" });
 
+    expect(fn.menu).toHaveBeenCalledOnce();
     expect(fn.menu).toHaveBeenCalledWith(expect.objectContaining({ clientX: 10, clientY: 10, target: card }));
     expect(input.swallows()).toBe(true);
+  });
+
+  it("opens once where the browser's own context menu follows a long press, and not before the lift", () => {
+    pointer("pointerdown", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+    vi.advanceTimersByTime(600);
+    const native = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 10, clientY: 10 });
+    card.dispatchEvent(native);
+    expect(native.defaultPrevented).toBe(true);
+    expect(fn.menu).not.toHaveBeenCalled();
+    pointer("pointerup", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+
+    expect(fn.menu).toHaveBeenCalledOnce();
+  });
+
+  it("opens on a browser menu for a touch that has not yet waited out the press, at the lift", () => {
+    pointer("pointerdown", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+    card.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    expect(fn.menu).not.toHaveBeenCalled();
+    pointer("pointerup", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+
+    expect(fn.menu).toHaveBeenCalledOnce();
+  });
+
+  it("leaves the press alone where there is no menu, so a pan held for a while goes on", () => {
+    fn.hasMenu.mockReturnValue(false);
+    pointer("pointerdown", el, { clientX: 10, clientY: 10, pointerType: "touch" });
+    vi.advanceTimersByTime(600);
+    pointer("pointermove", el, { clientX: 40, clientY: 10, pointerType: "touch" });
+    pointer("pointerup", el, { clientX: 40, clientY: 10, pointerType: "touch" });
+
+    expect(fn.apply).toHaveBeenLastCalledWith({ x: 30, y: 0, k: 1 });
+    expect(fn.menu).not.toHaveBeenCalled();
+  });
+
+  it("leaves a card drag alone where there is no menu", () => {
+    fn.hasMenu.mockReturnValue(false);
+    grabbing = { id: "@I1@", node: false };
+    pointer("pointerdown", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+    vi.advanceTimersByTime(600);
+    pointer("pointermove", card, { clientX: 60, clientY: 10, pointerType: "touch" });
+    pointer("pointerup", card, { clientX: 60, clientY: 10, pointerType: "touch" });
+
+    expect(fn.dropped).toHaveBeenCalledWith(grabbing, 50, 0);
+  });
+
+  it("leaves the menu of a control alone", () => {
+    const dock = document.createElement("div");
+    dock.className = "dock";
+    const field = document.createElement("input");
+    dock.append(field);
+    el.append(dock);
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+    field.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(false);
+    expect(fn.menu).not.toHaveBeenCalled();
   });
 
   it("does not open on a touch that moves, or that is let go in time", () => {

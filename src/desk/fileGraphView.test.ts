@@ -1678,6 +1678,26 @@ describe("moving cards", () => {
     expect(tab.text).toBe(CURIE);
   });
 
+  it("stops listening to the window once the board is disposed", () => {
+    open();
+    const canvas = container.querySelector(".gedcom-fg-canvas");
+    drawn.dispose();
+    canvas?.dispatchEvent(new PointerEvent("pointerenter"));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: " " }));
+
+    expect(canvas?.classList.contains("is-space")).toBe(false);
+  });
+
+  it("offers the menu with Reset arrangement in a branch of an arranged file, and no node to put back", () => {
+    open();
+    const k = drawn.view()?.k ?? 1;
+    drag(card("@I12@"), 100 * k, 0);
+    drawn.show(fileTimelineOf(indexOf(tab.text)), { scope: { focus: "@I12@" }, direction: "TB" });
+    container.querySelector(".gedcom-fg-canvas")?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+
+    expect(host.menu.mock.calls.at(-1)?.[0].map((one) => one.title)).toEqual(["Reset arrangement"]);
+  });
+
   it("does not let a card of a branch be moved", () => {
     open();
     drawn.show(fileTimelineOf(indexOf(tab.text)), { scope: { focus: "@I12@" }, direction: "TB" });

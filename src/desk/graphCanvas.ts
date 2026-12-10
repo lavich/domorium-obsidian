@@ -206,6 +206,7 @@ export class GraphCanvas {
       dragged: (grab, dx, dy) => this.drag(grab, dx, dy),
       dropped: (grab, dx, dy) => this.drop(grab, dx, dy),
       cancelled: () => this.putBack(),
+      hasMenu: (event) => this.menuChoices(event).length > 0,
       menu: (event) => this.openMenu(event),
     });
     this.dock = floatingDock(this.el, "gedcom-fg");
@@ -281,6 +282,11 @@ export class GraphCanvas {
     } else {
       this.travelling = new Set();
     }
+  }
+
+  /** Lets go of what the canvas listens to outside itself. */
+  dispose(): void {
+    this.input.dispose();
   }
 
   /**
@@ -1134,13 +1140,17 @@ export class GraphCanvas {
     this.host.nudged?.({ id, node: node !== null }, move[0], move[1]);
   }
 
-  private openMenu(event: { clientX: number; clientY: number; target: EventTarget | null }): void {
+  private menuChoices(event: { target: EventTarget | null }): MenuChoice[] {
     const target = event.target instanceof Element ? event.target : null;
-    if (!target || this.onControls(target) || this.host.movable?.() !== true) {
-      return;
+    if (!target || this.onControls(target)) {
+      return [];
     }
     const node = this.nodeAt(target);
-    const choices = this.host.choices?.(node === null ? null : { id: node, node: true }) ?? [];
+    return this.host.choices?.(node === null ? null : { id: node, node: true }) ?? [];
+  }
+
+  private openMenu(event: { clientX: number; clientY: number; target: EventTarget | null }): void {
+    const choices = this.menuChoices(event);
     if (choices.length > 0) {
       this.hideTip();
       this.options.menu?.(choices, { x: event.clientX, y: event.clientY });

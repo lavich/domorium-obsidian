@@ -276,6 +276,7 @@ export class FileGraphBoard {
 
   dispose(): void {
     this.flush();
+    this.canvas.dispose();
   }
 
   private originOf(layout: FileGraphLayout): Point | null {
@@ -459,7 +460,7 @@ export class FileGraphBoard {
       return [];
     }
     const found: MenuChoice[] = [];
-    if (grab?.node && places.nodes.has(grab.id)) {
+    if (grab?.node && this.movable() && places.nodes.has(grab.id)) {
       found.push({ title: t("fileGraph.putNodeBack"), icon: "undo-2", checked: false, run: () => this.putBack(grab.id) });
     }
     found.push({ title: t("fileGraph.resetArrangement"), icon: "rotate-ccw", checked: false, run: () => this.reset() });
