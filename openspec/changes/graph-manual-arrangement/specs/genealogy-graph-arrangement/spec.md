@@ -67,7 +67,12 @@ the same arrangement without this plugin:
 - A program SHALL obtain its own places by multiplying `x` and `y` by one coefficient of
   its own choosing, taken from the size of its cards; this plugin takes the width of a
   card and the gap to its neighbour in a row, drawn from top to bottom, as 1, and uses
-  that coefficient in every direction.
+  that coefficient on both axes in a graph drawn from top to bottom or from bottom to top.
+  In a graph drawn from left to right or from right to left, where a card lies across the
+  generations, this plugin SHALL draw `y` with a unit of a card's width and the gap between
+  generations the automatic layout leaves, so that the generations stand as far apart as
+  they do there, and `x` with the unit it uses from top to bottom; a reading program MAY do
+  the same. The record is the same in every direction.
 - The direction the graph is drawn in SHALL NOT be written; a program turns the places as
   it draws.
 - A person with no `_CARD` SHALL be placed by the reading program as it sees fit; a
@@ -93,7 +98,7 @@ form is described.
 
 #### Scenario: Turned, the same record
 - **WHEN** the reader turns the graph of an arranged file from top to bottom to left to right
-- **THEN** the file is byte for byte what it was, and the picture is the same picture turned, every distance between cards kept
+- **THEN** the file is byte for byte what it was, the picture is the same picture turned, every distance along a row kept and every distance across the generations widened by one factor, and between two generations there is at least the gap the automatic layout leaves
 
 ### Requirement: The record is written where it does least to the file
 
