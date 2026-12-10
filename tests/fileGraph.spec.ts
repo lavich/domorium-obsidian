@@ -668,6 +668,100 @@ test.describe("moving cards in the graph of a file", () => {
     expect(await text(page)).toBe(original);
   });
 
+  test("undoes a move at once, though the tab has not yet read its text again", async ({ page }) => {
+    await mountGraph(page);
+    const original = await text(page);
+    const before = await body(page, "@I12@").boundingBox();
+    const at = await centreOf(page, '[data-card="@I12@"] .gedcom-fg-card-bg');
+    await dragFrom(page, at, { x: 120, y: 0 });
+    await page.evaluate(() => window.graph.undo());
+
+    expect(await text(page)).toBe(original);
+    await expect.poll(async () => (await body(page, "@I12@").boundingBox())?.x ?? NaN).toBeCloseTo(before?.x ?? 0, -1);
+    await page.waitForTimeout(500);
+    const after = await body(page, "@I12@").boundingBox();
+    expect(Math.abs((after?.x ?? 0) - (before?.x ?? 0))).toBeLessThan(2);
+    await page.evaluate(() => window.graph.redo());
+    expect(await text(page)).toContain("_DMR_LAYOUT");
+  });
+
+  test("writes a keyboard burst before an undo, which then takes the whole burst back", async ({ page }) => {
+    await mountGraph(page);
+    const original = await text(page);
+    await card(page, "@I12@").focus();
+    for (let at = 0; at < 3; at += 1) {
+      await page.keyboard.press("ArrowRight");
+    }
+    await page.evaluate(() => window.graph.undo());
+    await page.waitForTimeout(1200);
+
+    expect(await text(page)).toBe(original);
+    await page.evaluate(() => window.graph.redo());
+    expect(await text(page)).toContain("_DMR_LAYOUT");
+  });
+
+  test("moves a card by the arrow keys, ten of them one unit, keeping the focus and telling the reader", async ({ page }) => {
+    await mountGraph(page);
+    const before = await body(page, "@I12@").boundingBox();
+    const k = await zoom(page);
+    await card(page, "@I12@").focus();
+    for (let at = 0; at < 10; at += 1) {
+      await page.keyboard.press("ArrowRight");
+    }
+    await expect(page.locator(".gedcom-fg-live")).toContainText("Irène");
+    await expect(page.locator(".gedcom-fg-live")).not.toContainText(/\d/u);
+    expect(await text(page)).not.toContain("_DMR_LAYOUT");
+    await expect.poll(() => text(page)).toContain("_DMR_LAYOUT");
+
+    const after = await body(page, "@I12@").boundingBox();
+    expect((after?.x ?? 0) - (before?.x ?? 0)).toBeCloseTo(160 * k, -1);
+    await expect(card(page, "@I12@")).toBeFocused();
+    await page.keyboard.press("Shift+ArrowDown");
+    await expect.poll(async () => ((await body(page, "@I12@").boundingBox())?.y ?? 0) - (before?.y ?? 0)).toBeCloseTo(160 * k, -1);
+  });
+
+  test("puts a node back between its spouses from its menu", async ({ page }) => {
+    await mountGraph(page);
+    await dragFrom(page, await centreOf(page, '[data-node="@F3@"] circle'), { x: 0, y: 60 });
+    expect(await text(page)).toContain("1 _FAM @F3@");
+    const moved = await centreOf(page, '[data-node="@F3@"] circle');
+    await page.mouse.click(moved.x, moved.y, { button: "right" });
+    await page.locator(".harness-menu .menu-item", { hasText: "Put the node back" }).click();
+
+    expect(await text(page)).not.toContain("_FAM");
+    expect(await text(page)).toContain("_DMR_LAYOUT");
+  });
+
+  test("pans with the middle button, from a card as well", async ({ page }) => {
+    await mountGraph(page);
+    const before = await body(page, "@I1@").boundingBox();
+    const at = await centreOf(page, '[data-card="@I1@"] .gedcom-fg-card-bg');
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down({ button: "middle" });
+    await page.mouse.move(at.x + 70, at.y + 30, { steps: 5 });
+    await page.mouse.up({ button: "middle" });
+
+    const after = await body(page, "@I1@").boundingBox();
+    expect((after?.x ?? 0) - (before?.x ?? 0)).toBeCloseTo(70, -1);
+    expect(await text(page)).not.toContain("_DMR_LAYOUT");
+  });
+
+  test("puts a card back on Escape before it is let go", async ({ page }) => {
+    await mountGraph(page);
+    const original = await text(page);
+    const before = await body(page, "@I12@").boundingBox();
+    const at = await centreOf(page, '[data-card="@I12@"] .gedcom-fg-card-bg');
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 150, at.y, { steps: 5 });
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+
+    const after = await body(page, "@I12@").boundingBox();
+    expect(Math.abs((after?.x ?? 0) - (before?.x ?? 0))).toBeLessThan(1);
+    expect(await text(page)).toBe(original);
+  });
+
   test("turns the arranged graph without writing, the picture turned and its distances kept", async ({ page }) => {
     await mountGraph(page);
     const at = await centreOf(page, '[data-card="@I12@"] .gedcom-fg-card-bg');
@@ -678,13 +772,13 @@ test.describe("moving cards in the graph of a file", () => {
       return { x: ((a?.x ?? 0) + (a?.width ?? 0) / 2 - (b?.x ?? 0) - (b?.width ?? 0) / 2) / (await zoom(page)), y: ((a?.y ?? 0) + (a?.height ?? 0) / 2 - (b?.y ?? 0) - (b?.height ?? 0) / 2) / (await zoom(page)) };
     };
     const straight = await offset();
-    await page.evaluate(() => window.graph.board?.setDirection("LR", true));
+    await page.evaluate(() => window.graph.turn("LR"));
     await page.waitForTimeout(700);
     const turned = await offset();
 
     expect(await text(page)).toBe(written);
-    expect(turned.x).toBeCloseTo(straight.y, -1);
-    expect(turned.y).toBeCloseTo(straight.x, -1);
+    expect(Math.abs(turned.x - straight.y)).toBeLessThan(1);
+    expect(Math.abs(turned.y - straight.x)).toBeLessThan(1);
   });
 });
 
@@ -784,7 +878,7 @@ test.describe("moving cards on a phone", () => {
     const movedMarie = await body(page, "@I1@").boundingBox();
     const samePierre = await body(page, "@I2@").boundingBox();
     expect((movedMarie?.y ?? 0) - (marie?.y ?? 0)).toBeCloseTo(60, -1);
-    expect(Math.abs((samePierre?.y ?? 0) - (pierre?.y ?? 0))).toBeLessThan(12);
+    expect(Math.abs((samePierre?.y ?? 0) - (pierre?.y ?? 0))).toBeLessThan(8 * 0.5 + 1);
 
     const written = await text(page);
     const before = await body(page, "@I2@").boundingBox();

@@ -1433,12 +1433,12 @@ describe("moving cards", () => {
   let drawn: FileGraphBoard;
   let settings: GraphSettings;
 
-  const open = (text = CURIE, direction: Direction = "TB"): FileGraphBoard => {
+  const open = (text = CURIE, direction: Direction = "TB", deliver = true): FileGraphBoard => {
     tab = new TextTab(text);
     settings = { scope: WHOLE, direction };
     const written = (edit: Parameters<TextTab["apply"]>[0]): boolean => {
       const ok = tab.apply(edit);
-      if (ok) {
+      if (ok && deliver) {
         drawn.show(fileTimelineOf(indexOf(tab.text)), settings);
       }
       return ok;
@@ -1607,7 +1607,7 @@ describe("moving cards", () => {
     vi.advanceTimersByTime(2);
 
     expect(host.arrange.mock.calls.length).toBe(base + 1);
-    expect(container.querySelector(".gedcom-fg-live")?.textContent).toContain("moved to");
+    expect(container.querySelector(".gedcom-fg-live")?.textContent).toBe("Irène Joliot-Curie moved");
   });
 
   it("moves by a whole unit with Shift", () => {
@@ -1676,6 +1676,56 @@ describe("moving cards", () => {
     choices[0]?.run();
 
     expect(tab.text).toBe(CURIE);
+  });
+
+  it("shows the text an undo brings back at once, though the model of the write never came", () => {
+    open(CURIE, "TB", false);
+    const before = screens();
+    const k = drawn.view()?.k ?? 1;
+    drag(card("@I12@"), 240 * k, 0);
+    expect((screen("@I12@")?.[0] ?? 0) - (before.get("@I12@")?.[0] ?? 0)).toBeCloseTo(240 * k, -1);
+
+    drawn.show(fileTimelineOf(indexOf(CURIE)), settings);
+
+    stay(before, [], true);
+  });
+
+  it("resets an arrangement just written, though the model that holds it has not arrived", () => {
+    open(CURIE, "TB", false);
+    const k = drawn.view()?.k ?? 1;
+    drag(card("@I12@"), 100 * k, 0);
+    container.querySelector(".gedcom-fg-canvas")?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    host.menu.mock.calls.at(-1)?.[0][0]?.run();
+
+    expect(host.resetArrangement).toHaveBeenCalledOnce();
+    expect(tab.text).toBe(CURIE);
+  });
+
+  it("writes a keyboard burst when asked, once, and not again when the wait is over", () => {
+    vi.useFakeTimers();
+    open();
+    const k = drawn.view()?.k ?? 1;
+    drag(card("@I12@"), 0, 160 * k);
+    const target = card("@I12@");
+    target?.focus();
+    key(target, "ArrowRight");
+    key(target, "ArrowRight");
+    const base = host.arrange.mock.calls.length;
+    drawn.flush();
+    vi.advanceTimersByTime(2000);
+
+    expect(host.arrange.mock.calls.length).toBe(base + 1);
+  });
+
+  it("moves a focused family node by the arrow keys too", () => {
+    vi.useFakeTimers();
+    open();
+    const target = node("@F3@");
+    target?.focus();
+    key(target, "ArrowDown");
+    vi.advanceTimersByTime(800);
+
+    expect(tab.text).toContain("1 _FAM @F3@");
   });
 
   it("stops listening to the window once the board is disposed", () => {

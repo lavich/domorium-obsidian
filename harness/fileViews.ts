@@ -177,11 +177,20 @@ function mount(options: TabOptions): void {
   draw();
 }
 
+let settling: number | null = null;
+
+/** The tab reads its text again a little after a write, as `GedcomView` does. */
 function written(edit: Parameters<TextTab["apply"]>[0]): boolean {
   const ok = tab.apply(edit);
   if (ok) {
-    index = indexOf(tab.text);
-    draw();
+    if (settling !== null) {
+      window.clearTimeout(settling);
+    }
+    settling = window.setTimeout(() => {
+      settling = null;
+      index = indexOf(tab.text);
+      draw();
+    }, 300);
   }
   return ok;
 }

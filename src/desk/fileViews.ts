@@ -135,6 +135,11 @@ export class FileViews {
     this.graph?.resetArrangement();
   }
 
+  /** Writes a keyboard burst of the graph now. */
+  flushArrangement(): void {
+    this.graph?.flush();
+  }
+
   canBranchSelected(): boolean {
     return this.timeline?.canBranch() ?? false;
   }

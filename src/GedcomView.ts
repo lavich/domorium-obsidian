@@ -292,10 +292,12 @@ export class GedcomView extends TextFileView implements CardTab {
 
   /** `fallback` takes the focus where the undo removed the element that had it: the tab's content unless the key came from elsewhere. */
   undo(fallback = (): HTMLElement => this.contentEl): boolean {
+    this.views.flushArrangement();
     return this.history.step(() => this.stepHistory(undoIn), false, fallback);
   }
 
   redo(fallback = (): HTMLElement => this.contentEl): boolean {
+    this.views.flushArrangement();
     return this.history.step(() => this.stepHistory(redoIn), true, fallback);
   }
 
@@ -818,6 +820,11 @@ export class GedcomView extends TextFileView implements CardTab {
   applyWorkspaceEdit(edit: WorkspaceEdit): boolean {
     this.language.update(this.editor.state.doc);
     return applyWorkspaceEdit(this.editor, edit, this.language.getVersion());
+  }
+
+  async onUnloadFile(file: TFile): Promise<void> {
+    this.views.flushArrangement();
+    await super.onUnloadFile(file);
   }
 
   onClose(): Promise<void> {

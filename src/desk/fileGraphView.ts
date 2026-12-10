@@ -288,20 +288,20 @@ export class FileGraphBoard {
     return card ? centreOf(card) : null;
   }
 
-  /** Where the graph draws from: the file's record unless the board holds places of its own, and which of them stands. */
+  /** Lets go of the places the board drew from once a model arrives: after a write it states them, after an undo it states others. A refused write's are kept until the record changes. */
   private catchUp(model: FileTimeline): void {
-    const held = this.local;
-    if (held === null) {
+    if (this.local === null || model === this.model) {
       return;
     }
-    const now = placesOf(model);
-    if (samePlaces(now, held)) {
-      this.local = null;
-      this.refused = null;
-    } else if (this.refused && !samePlaces(this.refused.base, placesOf(model))) {
-      this.local = null;
-      this.refused = null;
+    if (this.refused) {
+      if (samePlaces(this.refused.base, placesOf(model))) {
+        return;
+      }
+    } else if (this.burst !== null) {
+      return;
     }
+    this.local = null;
+    this.refused = null;
   }
 
   private movable(): boolean {
@@ -397,14 +397,19 @@ export class FileGraphBoard {
     this.relayout(null);
     const place = (grab.node ? next.nodes : next.cards).get(grab.id);
     const person = model.people.get(grab.id);
+    const family = model.families.get(grab.id);
     if (place) {
-      const name = person ? personName(person.row) : grab.id;
-      this.canvas.announce(t("fileGraph.moved", { name, x: String(place[0]), y: String(place[1]) }));
+      const name = person
+        ? personName(person.row)
+        : familyTitle(
+            (family?.spouses ?? []).flatMap((one) => model.people.get(one)?.row.name ?? []),
+          ) || grab.id;
+      this.canvas.announce(t("fileGraph.moved", { name }));
     }
   }
 
-  /** Writes a keyboard burst now, as a drop would. */
-  private flush(): void {
+  /** Writes a keyboard burst now, as a drop would, which an undo or the closing of the tab asks before it goes on. */
+  flush(): void {
     if (this.burst === null) {
       return;
     }
@@ -430,13 +435,14 @@ export class FileGraphBoard {
   }
 
   private reset(): void {
+    const held = this.local;
     this.local = null;
     this.refused = null;
     if (this.burst !== null) {
       (this.root.ownerDocument.defaultView ?? window).clearTimeout(this.burst);
       this.burst = null;
     }
-    if (this.model?.arrangement) {
+    if (this.model && placesOf(this.model, held)) {
       this.host.resetArrangement();
     }
     this.relayout(null);
