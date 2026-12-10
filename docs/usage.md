@@ -115,8 +115,8 @@ with a line saying so.
 ## Undo and redo
 
 A GEDCOM tab keeps one history of its file's text, and every mode undoes through
-it: a change made in the card, typed in Source or made in the graph is taken back
-by one undo wherever you are. **Undo** and **Redo** stand in the tab's header, at
+it: a change made in the card or typed in Source is taken back by one undo
+wherever you are. **Undo** and **Redo** stand in the tab's header, at
 the left of the mode buttons, on a phone too and whether the genealogy interface
 is on or off; each is dimmed while there is nothing to take back or replay.
 Mod+Z undoes and Mod+Shift+Z redoes — Ctrl+Y as well on Windows and Linux — in
@@ -129,9 +129,10 @@ search or a filter field. The commands **Undo the last change to the file** and
 Only your changes are undone. What the tab takes in from disk — saved by another
 tab, synced, edited in another program — and the paths the plugin rewrites after
 a medium's file is renamed or moved in the vault stay put, and a file copied into
-the vault from your device stays there. The view — the zoom, the branch, the
-selection, the mode — is not part of the history. Each tab keeps its own, and it
-is gone once the tab is closed.
+the vault from your device stays there. Where such a change rewrote something you
+wrote yourself, the history is cleared rather than undo mixing the two. The view —
+the zoom, the branch, the selection, the mode — is not part of the history. Each
+tab keeps its own, and it is gone once the tab is closed or opens another file.
 
 ## A medium's file
 

@@ -21,7 +21,7 @@ test.describe("the mode buttons of the tab header", () => {
     for (const gap of gaps.slice(1)) {
       expect(gap ?? 0).toBeGreaterThan(1);
     }
-    const first = await page.locator("#undo").evaluate((button) => getComputedStyle(button).marginInlineStart);
+    const first = await page.locator('[aria-label="Undo"]').evaluate((button) => getComputedStyle(button).marginInlineStart);
     expect(first).toBe("0px");
   });
 
@@ -29,18 +29,20 @@ test.describe("the mode buttons of the tab header", () => {
     const labels = await page.locator(".view-actions .view-action").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
     expect(labels.slice(0, 6)).toEqual(["Undo", "Redo", "Graph", "Timeline", "List", "Source"]);
     const gap = await page.evaluate(
-      () => document.getElementById("show-graph")!.getBoundingClientRect().left - document.getElementById("redo")!.getBoundingClientRect().right,
+      () => document.getElementById("show-graph")!.getBoundingClientRect().left - document.querySelector('[aria-label="Redo"]')!.getBoundingClientRect().right,
     );
 
     expect(gap).toBeGreaterThan(1);
   });
 
   test("show Undo and Redo dimmed while there is nothing to undo or redo", async ({ page }) => {
-    const opacity = (id: string) => page.locator(`#${id}`).evaluate((button) => getComputedStyle(button).opacity);
+    const undo = page.locator('[aria-label="Undo"]');
+    const opacity = () => undo.evaluate((button) => getComputedStyle(button).opacity);
 
-    expect(Number(await opacity("undo"))).toBeLessThan(1);
-    await page.evaluate(() => document.getElementById("undo")!.classList.remove("is-disabled"));
-    expect(await opacity("undo")).toBe("1");
+    await expect(undo).toHaveAttribute("aria-disabled", "true");
+    expect(Number(await opacity())).toBeLessThan(1);
+    await undo.evaluate((button) => button.classList.remove("is-disabled"));
+    expect(await opacity()).toBe("1");
   });
 
   test("are spaced from the action that follows them", async ({ page }) => {

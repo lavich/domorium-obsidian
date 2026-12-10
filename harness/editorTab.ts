@@ -4,7 +4,18 @@ import { applyWorkspaceEdit, EditorLanguageService } from "@domorium/codemirror"
 import type { GedcomLanguageService, WorkspaceEdit } from "@domorium/language-service";
 
 import type { EditTarget } from "../src/desk/edits";
-import { canRedo, canUndo, redoIn, reloadSpec, undoIn } from "../src/editor/history";
+import {
+  canRedo,
+  canUndo,
+  DIFFERENT_BREAKS,
+  readerSteps,
+  redoIn,
+  reloadSpec,
+  rewritesReaderSteps,
+  undoIn,
+} from "../src/editor/history";
+
+const extensions = [history(), readerSteps];
 
 /** The text of a tab with the history `GedcomView` keeps for it, without an editor on screen. */
 export class EditorTab implements EditTarget {
@@ -12,7 +23,7 @@ export class EditorTab implements EditTarget {
   state: EditorState;
 
   constructor(text: string) {
-    this.state = EditorState.create({ doc: text, extensions: [history()] });
+    this.state = EditorState.create({ doc: text, extensions });
   }
 
   get text(): string {
@@ -36,10 +47,12 @@ export class EditorTab implements EditTarget {
     return applyWorkspaceEdit(this, edit, this.version);
   }
 
-  /** Changes the text as a reload from disk does: outside the history. */
+  /** Changes the text as a reload from disk does: outside the history, which it drops where it rewrites a step of the reader's. */
   replace(text: string): void {
     const spec = reloadSpec(this.state, text);
-    if (spec) {
+    if (spec === DIFFERENT_BREAKS || (spec && rewritesReaderSteps(this.state, spec.changes))) {
+      this.state = EditorState.create({ doc: text, extensions });
+    } else if (spec) {
       this.dispatch(spec);
     }
   }

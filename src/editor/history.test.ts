@@ -12,13 +12,17 @@ import {
   outsideHistory,
   rebuildKeepingHistory,
   redoIn,
+  DIFFERENT_BREAKS,
+  readerSteps,
   reloadSpec,
+  rewritesReaderSteps,
   smallestChange,
+  type ReloadSpec,
   undoIn,
 } from "./history";
 
 function editor(doc: string, lineSeparator?: string) {
-  const extensions = [history(), ...(lineSeparator ? [EditorState.lineSeparator.of(lineSeparator)] : [])];
+  const extensions = [history(), readerSteps, ...(lineSeparator ? [EditorState.lineSeparator.of(lineSeparator)] : [])];
   const target = {
     state: EditorState.create({ doc, extensions }),
     dispatch(transaction: Transaction) {
@@ -83,6 +87,29 @@ describe("the tab's history", () => {
     expect(canUndo(target.state)).toBe(false);
   });
 
+  it("knows a reload that rewrites what the reader's step wrote", () => {
+    const { target } = editor("1 NAME Marie /Curie/\n0 TRLR");
+    target.apply(replace(target.text(), "Curie", "Sklodowska"));
+    const spec = reloadSpec(target.state, target.text().replace("Sklodowska", "Dluska"));
+
+    expect(rewritesReaderSteps(target.state, (spec as ReloadSpec).changes)).toBe(true);
+  });
+
+  it("leaves the reader's steps alone where a reload changed text beside them", () => {
+    const { target } = editor("1 NAME Marie /Curie/\n1 SEX F\n0 TRLR");
+    target.apply(replace(target.text(), "Curie", "Sklodowska"));
+    const spec = reloadSpec(target.state, target.text().replace("SEX F", "SEX M")) as ReloadSpec;
+
+    expect(rewritesReaderSteps(target.state, spec.changes)).toBe(false);
+  });
+
+  it("knows a reload that only changes the line breaks from one that changes nothing", () => {
+    const crlf = editor("a\r\nb", "\r\n").target;
+
+    expect(reloadSpec(crlf.state, "a\nb")).toBe(DIFFERENT_BREAKS);
+    expect(reloadSpec(crlf.state, "a\r\nb")).toBeNull();
+  });
+
   it("keeps the reader's step through a reload of the same text", () => {
     const { target } = editor("1 SURN Curie");
     target.apply(replace(target.text(), "Curie", "Skłodowska"));
@@ -102,13 +129,26 @@ describe("the tab's history", () => {
   it("keeps a change dispatched outside the history from being undone", () => {
     const { target } = editor("1 FILE a.jpg\n1 SURN Curie");
     target.apply(replace(target.text(), "Curie", "Skłodowska"));
-    outsideHistory({ get state() { return target.state; }, dispatch: (spec) => target.apply(spec) }).dispatch(
-      replace(target.text(), "a.jpg", "b.jpg"),
-    );
+    let rewrote = false;
+    outsideHistory({ get state() { return target.state; }, dispatch: (spec) => target.apply(spec) }, () => {
+      rewrote = true;
+    }).dispatch(replace(target.text(), "a.jpg", "b.jpg"));
 
     undoIn(target);
 
     expect(target.text()).toBe("1 FILE b.jpg\n1 SURN Curie");
+    expect(rewrote).toBe(false);
+  });
+
+  it("hears of a change outside the history that rewrites the path the reader wrote", () => {
+    const { target } = editor("1 FILE a.jpg");
+    target.apply(replace(target.text(), "a.jpg", "b.jpg"));
+    let rewrote = false;
+    outsideHistory({ get state() { return target.state; }, dispatch: (spec) => target.apply(spec) }, () => {
+      rewrote = true;
+    }).dispatch(replace(target.text(), "b.jpg", "c.jpg"));
+
+    expect(rewrote).toBe(true);
   });
 
   it("survives a rebuild of the state", () => {

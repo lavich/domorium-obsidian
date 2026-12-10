@@ -83,3 +83,12 @@ None. Rolling back removes the actions and keys; the history itself is unchanged
 - The tab's content gets `tabindex="-1"` so that the focus can move to it when an undo removed the focused element.
 - The harness tab is `harness/editorTab.ts`, an `EditorState` with `history()` and no view; its `dispatch` is an arrow, because CodeMirror's `undo` calls the target's `dispatch` unbound (`EditorView` binds its own). A capture `keydown` listener in `harness/desk.ts` routes the keys through `historyKeyTab`, standing in for the two scopes.
 - 5.2 is left for the manual check in Obsidian 1.8.7.
+
+### After the code review
+
+- A change kept out of the history that rewrites text one of the reader's steps wrote — a reload from disk, or `followMove` rewriting a path the reader just set — makes CodeMirror map that step into a fragment whose undo glues old and new text together (`/Curie/` → `/Sklodowska/`, then `/Dluska/` from disk, then undo gave `/DluCurie/`). A `readerSteps` state field keeps where the reader's steps changed the text, mapped through every change; such a reload or rewrite drops the history (the state is rebuilt with the same text, selection and separator) instead of mapping it. Steps the outside change did not touch still undo, as before.
+- `refresh()` and the drop keep the state's own line separator: picking it again from the text could rebuild an LF state that took in one CRLF line with a different length, and undo then threw.
+- A reload that differs only in its line breaks, which a diff over the state's text cannot see, replaces the state.
+- In Source mode the keys are left to the editor only when the event comes from the editor; from the header or the tab's content they undo the file.
+- The header actions, the announcement and the focus fallback live in `src/editor/historyControls.ts`, which the browser harness uses as the tab does; the actions get `role="button"`, and the announcement is cleared and set again so a second "Change undone" is read out. A key from the card hands the card's own body as the focus fallback.
+- Known trade-off: Obsidian's `Scope` answers a key with the first handler that matches it and does not consult the parent, so while a GEDCOM tab or the card is active a hotkey the reader assigned to Mod+Z, Mod+Shift+Z or Ctrl+Y in Obsidian does not run. Obsidian binds none of them by default.

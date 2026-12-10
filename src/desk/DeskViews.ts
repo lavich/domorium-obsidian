@@ -29,7 +29,8 @@ export class RecordCardView extends ItemView {
       this.scope.register(modifiers, key, (event) => {
         const tab = historyKeyTab({ tab: this.host.followed(), inSource: false, target: event.target });
         // Obsidian reads false as "the key was mine" and preventDefaults it.
-        return !(tab !== null && (redo ? tab.redo() : tab.undo()));
+        const fallback = (): HTMLElement => this.contentEl.querySelector<HTMLElement>(".gedcom-card-body") ?? this.contentEl;
+        return !(tab !== null && (redo ? tab.redo(fallback) : tab.undo(fallback)));
       });
     }
   }

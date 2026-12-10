@@ -859,6 +859,9 @@ test.describe("editing a record in its tree", () => {
 test.describe("undoing and redoing outside Source", () => {
   const field = (page: Page, label: string) => treeRow(page, label).locator("textarea");
   const text = (page: Page) => page.evaluate(() => window.desk.text());
+  const undoAction = (page: Page) => page.locator('#tab-actions [aria-label="Undo"]');
+  const redoAction = (page: Page) => page.locator('#tab-actions [aria-label="Redo"]');
+  const focusInCard = (page: Page) => page.evaluate(() => document.getElementById("card")!.contains(document.activeElement));
 
   const writeMaria = async (page: Page): Promise<void> => {
     await pressArrow(page, "Name");
@@ -889,18 +892,18 @@ test.describe("undoing and redoing outside Source", () => {
 
   test("undoes with the Undo action, which is disabled with nothing to undo and then does nothing", async ({ page }) => {
     const before = await text(page);
-    await expect(page.locator("#undo")).toHaveAttribute("aria-disabled", "true");
-    await expect(page.locator("#redo")).toHaveAttribute("aria-disabled", "true");
-    await page.locator("#undo").dispatchEvent("click");
+    await expect(undoAction(page)).toHaveAttribute("aria-disabled", "true");
+    await expect(redoAction(page)).toHaveAttribute("aria-disabled", "true");
+    await undoAction(page).dispatchEvent("click");
     expect(await text(page)).toBe(before);
 
     await writeMaria(page);
-    await expect(page.locator("#undo")).toHaveAttribute("aria-disabled", "false");
-    await page.locator("#undo").click();
+    await expect(undoAction(page)).toHaveAttribute("aria-disabled", "false");
+    await undoAction(page).click();
 
     expect(await text(page)).toBe(before);
-    await expect(page.locator("#undo")).toHaveAttribute("aria-disabled", "true");
-    await expect(page.locator("#redo")).toHaveAttribute("aria-disabled", "false");
+    await expect(undoAction(page)).toHaveAttribute("aria-disabled", "true");
+    await expect(redoAction(page)).toHaveAttribute("aria-disabled", "false");
   });
 
   test("leaves Mod+Z to a field holding something typed, and the file unchanged", async ({ page }) => {
@@ -910,6 +913,32 @@ test.describe("undoing and redoing outside Source", () => {
     await page.keyboard.press("ControlOrMeta+z");
 
     expect(await text(page)).toBe(written);
+    await expect(field(page, "Given names")).not.toHaveValue("Mariannna");
+  });
+
+  test("puts a removed line back with Mod+Z in the card, the focus staying in the card", async ({ page }) => {
+    const before = await text(page);
+    await treeRow(page, "Sex").locator(".gedcom-tree-remove").click();
+    expect(await text(page)).not.toBe(before);
+    await page.keyboard.press("ControlOrMeta+z");
+
+    expect(await text(page)).toBe(before);
+    await expect(treeRow(page, "Sex")).toBeVisible();
+    expect(await focusInCard(page)).toBe(true);
+  });
+
+  test("keeps the focus in the card when the undo removes the field that had it", async ({ page }) => {
+    const before = await text(page);
+    await pressArrow(page, "Name");
+    await treeRow(page, "Name").locator(".gedcom-tree-add").click();
+    await page.locator(".harness-chooser button", { hasText: /^Nickname$/u }).click();
+    await page.keyboard.type("Manya");
+    await page.keyboard.press("Enter");
+    expect(await marieText(page)).toContain("2 NICK Manya\n");
+    await page.keyboard.press("ControlOrMeta+z");
+
+    expect(await text(page)).toBe(before);
+    expect(await focusInCard(page)).toBe(true);
   });
 
   test("undoes the file from a field that has just been written", async ({ page }) => {
@@ -932,6 +961,18 @@ test.describe("undoing and redoing outside Source", () => {
     const marie = await marieText(page);
     expect(marie).toContain("2 GIVN Marie\n");
     expect(marie).toContain("1 SEX M\n");
+  });
+
+  test("undoes nothing once a change from outside rewrote what the reader wrote", async ({ page }) => {
+    await writeMaria(page);
+    await page.evaluate(() => {
+      window.desk.replace(window.desk.text().replace("2 GIVN Maria", "2 GIVN Manya"));
+    });
+    const replaced = await text(page);
+    await page.locator("#tab-placeholder").focus();
+    await page.keyboard.press("ControlOrMeta+z");
+
+    expect(await text(page)).toBe(replaced);
   });
 
   test("leaves the keys to the editor while the tab is in Source", async ({ page }) => {

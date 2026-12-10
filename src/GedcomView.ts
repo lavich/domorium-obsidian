@@ -51,14 +51,18 @@ import { hoverDelay, previewGesture } from "./editor/previewGesture";
 import {
   canRedo,
   canUndo,
+  DIFFERENT_BREAKS,
   historyKeys,
   historyKeyTab,
   outsideHistory,
+  readerSteps,
   rebuildKeepingHistory,
   redoIn,
   reloadSpec,
+  rewritesReaderSteps,
   undoIn,
 } from "./editor/history";
+import { HistoryControls } from "./editor/historyControls";
 import { carryCursor } from "./editor/reload";
 import { recordEntries, type GedcomRecord } from "./editor/records";
 import { plural, t } from "./i18n";
@@ -161,9 +165,7 @@ export class GedcomView extends TextFileView implements CardTab {
   private readonly editorEl: HTMLElement;
   private readonly viewsEl: HTMLElement;
   private readonly modeActions = new Map<DeskMode, HTMLElement>();
-  private readonly undoAction: HTMLElement;
-  private readonly redoAction: HTMLElement;
-  private readonly liveEl: HTMLElement;
+  private readonly history: HistoryControls;
   private readonly keyScope: Scope;
   private dropKeyScope: (() => void) | null = null;
   // Edits come a keystroke at a time; the index and the panel need the text
@@ -184,9 +186,7 @@ export class GedcomView extends TextFileView implements CardTab {
       settings.genealogyInterface,
     );
     this.contentEl.setAttribute("tabindex", "-1");
-    this.liveEl = this.contentEl.createDiv({ cls: "gedcom-visually-hidden" });
-    this.liveEl.setAttribute("aria-live", "polite");
-    this.liveEl.setAttribute("role", "status");
+    const live = this.contentEl.createDiv();
     this.editorEl = this.contentEl.createDiv({ cls: "gedcom-gedcom-editor" });
     this.viewsEl = this.contentEl.createDiv({ cls: "gedcom-gedcom-views" });
     this.views = new FileViews(this.viewsEl, {
@@ -241,8 +241,10 @@ export class GedcomView extends TextFileView implements CardTab {
       action.setAttribute("data-tooltip-position", "bottom");
       this.modeActions.set(mode, action);
     }
-    this.redoAction = this.historyAction("redo-2", t("history.redo"), () => this.redo());
-    this.undoAction = this.historyAction("undo-2", t("history.undo"), () => this.undo());
+    this.history = new HistoryControls((icon, title, run) => this.addAction(icon, title, run), live, {
+      undo: () => this.undo(),
+      redo: () => this.redo(),
+    });
     this.keyScope = new Scope(this.app.scope);
     this.renderMode();
     this.syncHistoryActions();
@@ -256,7 +258,7 @@ export class GedcomView extends TextFileView implements CardTab {
         run: (event) => {
           const tab = historyKeyTab({
             tab: this,
-            inSource: this.inSource(),
+            inSource: this.inSource() && this.editor.dom.contains((event as KeyboardEvent).target as Node | null),
             target: (event as KeyboardEvent).target,
           });
           return tab !== null && (redo ? tab.redo() : tab.undo());
@@ -267,22 +269,8 @@ export class GedcomView extends TextFileView implements CardTab {
     return super.onOpen();
   }
 
-  private historyAction(icon: string, title: string, run: () => void): HTMLElement {
-    const action = this.addAction(icon, title, run);
-    action.addClass("gedcom-history-action");
-    action.setAttribute("data-tooltip-position", "bottom");
-    return action;
-  }
-
   private syncHistoryActions(): void {
-    const { state } = this.editor;
-    for (const [action, enabled] of [
-      [this.undoAction, canUndo(state)],
-      [this.redoAction, canRedo(state)],
-    ] as const) {
-      action.toggleClass("is-disabled", !enabled);
-      action.setAttribute("aria-disabled", String(!enabled));
-    }
+    this.history.sync(canUndo(this.editor.state), canRedo(this.editor.state));
   }
 
   canUndo(): boolean {
@@ -293,25 +281,20 @@ export class GedcomView extends TextFileView implements CardTab {
     return canRedo(this.editor.state);
   }
 
-  undo(): boolean {
-    return this.stepHistory(undoIn, "history.undone");
+  /** `fallback` takes the focus where the undo removed the element that had it: the tab's content unless the key came from elsewhere. */
+  undo(fallback = (): HTMLElement => this.contentEl): boolean {
+    return this.history.step(() => this.stepHistory(undoIn), false, fallback);
   }
 
-  redo(): boolean {
-    return this.stepHistory(redoIn, "history.redone");
+  redo(fallback = (): HTMLElement => this.contentEl): boolean {
+    return this.history.step(() => this.stepHistory(redoIn), true, fallback);
   }
 
-  private stepHistory(step: typeof undoIn, said: "history.undone" | "history.redone"): boolean {
-    const doc = this.contentEl.ownerDocument;
-    const focused = doc.activeElement;
+  private stepHistory(step: typeof undoIn): boolean {
     if (!step(this.editor)) {
       return false;
     }
     this.settle();
-    if (focused?.instanceOf(HTMLElement) && !focused.isConnected && (doc.activeElement === null || doc.activeElement === doc.body)) {
-      this.contentEl.focus();
-    }
-    this.liveEl.setText(t(said));
     return true;
   }
 
@@ -345,7 +328,10 @@ export class GedcomView extends TextFileView implements CardTab {
         const head = this.editor.state.selection.main.head;
         const scroll = this.editor.scrollDOM.scrollTop;
         const reload = reloadSpec(this.editor.state, data);
-        if (reload) {
+        if (reload === DIFFERENT_BREAKS || (reload && rewritesReaderSteps(this.editor.state, reload.changes))) {
+          this.editor.setState(this.createState(data));
+          this.syncHistoryActions();
+        } else if (reload) {
           this.editor.dispatch(reload);
         }
         this.editor.dispatch({
@@ -478,7 +464,8 @@ export class GedcomView extends TextFileView implements CardTab {
   refresh(): void {
     // setState throws away the state whose update would have reported this.
     this.hidePreviews();
-    this.editor.setState(rebuildKeepingHistory(this.editor.state, this.stateConfig(this.getViewData())));
+    const { state } = this.editor;
+    this.editor.setState(rebuildKeepingHistory(state, this.stateConfig(this.getViewData(), state.lineBreak)));
     this.syncHistoryActions();
     this.host.statusChanged(this);
   }
@@ -672,8 +659,24 @@ export class GedcomView extends TextFileView implements CardTab {
       return { count: 0, stranded };
     }
     this.language.update(this.editor.state.doc);
-    const applied = applyWorkspaceEdit(outsideHistory(this.editor), edit, this.language.getVersion());
+    let rewrote = false;
+    const target = outsideHistory(this.editor, () => {
+      rewrote = true;
+    });
+    const applied = applyWorkspaceEdit(target, edit, this.language.getVersion());
+    if (rewrote) {
+      this.dropHistory();
+    }
     return { count: applied ? edit.edits.length : 0, stranded };
+  }
+
+  private dropHistory(): void {
+    const { selection, lineBreak } = this.editor.state;
+    const scroll = this.editor.scrollDOM.scrollTop;
+    this.hidePreviews();
+    this.editor.setState(EditorState.create({ ...this.stateConfig(this.getViewData(), lineBreak), selection }));
+    this.editor.scrollDOM.scrollTop = scroll;
+    this.syncHistoryActions();
   }
 
   findReferences(): Range[] {
@@ -1050,11 +1053,12 @@ export class GedcomView extends TextFileView implements CardTab {
     return EditorState.create(this.stateConfig(data));
   }
 
-  private stateConfig(data: string): EditorStateConfig {
+  private stateConfig(data: string, lineBreak = data.includes("\r\n") ? "\r\n" : "\n"): EditorStateConfig {
     return {
       doc: data,
       extensions: [
-        EditorState.lineSeparator.of(data.includes("\r\n") ? "\r\n" : "\n"),
+        EditorState.lineSeparator.of(lineBreak),
+        readerSteps,
         ...createGedcomComposition({
           language: this.language,
           settings: this.settings,

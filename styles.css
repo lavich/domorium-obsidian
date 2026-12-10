@@ -27,9 +27,10 @@
 .view-action.gedcom-history-action.is-disabled {
   opacity: var(--icon-muted, 0.5);
   cursor: default;
+  background-color: transparent;
 }
 
-.gedcom-gedcom-view:focus {
+.gedcom-gedcom-view:focus:not(:focus-visible) {
   outline: none;
 }
 

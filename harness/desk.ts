@@ -14,7 +14,9 @@ import { setLanguage } from "../src/i18n";
 import { curieWithPlan } from "../src/testing/curie";
 import { installObsidianDom } from "../src/testing/obsidianDom";
 import { historyKeys, historyKeyTab } from "../src/editor/history";
+import { HistoryControls } from "../src/editor/historyControls";
 import { EditorTab } from "./editorTab";
+import { addActionTo } from "./viewActions";
 import { stubSetIcon } from "./icons";
 
 export interface DeskOptions {
@@ -209,23 +211,24 @@ const view: Omit<CardView, "setIcon" | "session"> = {
   },
 };
 
+let history: HistoryControls;
+
 function syncHistory(): void {
-  for (const [id, enabled] of [
-    ["undo", doc.canUndo()],
-    ["redo", doc.canRedo()],
-  ] as const) {
-    element(id).classList.toggle("is-disabled", !enabled);
-    element(id).setAttribute("aria-disabled", String(!enabled));
-  }
+  history.sync(doc.canUndo(), doc.canRedo());
 }
 
-function stepHistory(redo: boolean): boolean {
-  if (!(redo ? doc.redo() : doc.undo())) {
-    return false;
-  }
-  element("live").setText(redo ? "Change redone" : "Change undone");
-  draw();
-  return true;
+function stepHistory(redo: boolean, fallback: () => HTMLElement = () => element("tab-placeholder")): boolean {
+  return history.step(
+    () => {
+      if (!(redo ? doc.redo() : doc.undo())) {
+        return false;
+      }
+      draw();
+      return true;
+    },
+    redo,
+    fallback,
+  );
 }
 
 function selectRecord(xref: string): void {
@@ -259,7 +262,12 @@ function mount(options: DeskOptions): void {
   confirmed = null;
   doc = new EditorTab(options.doc ?? (options.plan ? curieWithPlan() : curie));
   inSource = options.source ?? false;
-  element("live").setText("");
+  element("tab-actions").empty();
+  element("live").empty();
+  history = new HistoryControls(addActionTo(element("tab-actions")), element("live"), {
+    undo: () => stepHistory(false),
+    redo: () => stepHistory(true),
+  });
   indexed = -1;
   index = tab.index();
   hasTab = !(options.noTab ?? false);
@@ -269,9 +277,6 @@ function mount(options: DeskOptions): void {
   element("card").empty();
   draw();
 }
-
-element("undo").addEventListener("click", () => stepHistory(false));
-element("redo").addEventListener("click", () => stepHistory(true));
 
 /** Stands in for the tab's scope and the card's: the same keys, routed by the same rule. */
 document.addEventListener("keydown", (event) => {
@@ -286,9 +291,10 @@ document.addEventListener("keydown", (event) => {
     return;
   }
   const target = event.target as HTMLElement | null;
-  const fromCard = target?.closest("#card") !== null;
-  const tab = historyKeyTab({ tab: hasTab ? doc : null, inSource: inSource && !fromCard, target: event.target });
-  if (tab !== null && stepHistory(key.redo)) {
+  const card = target?.closest<HTMLElement>("#card") ?? null;
+  const tab = historyKeyTab({ tab: hasTab ? doc : null, inSource: inSource && card === null, target: event.target });
+  const fallback = card === null ? undefined : () => card.querySelector<HTMLElement>(".gedcom-card-body") ?? card;
+  if (tab !== null && stepHistory(key.redo, fallback)) {
     event.preventDefault();
   }
 }, true);
