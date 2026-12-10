@@ -86,7 +86,7 @@ class Cards {
         }
       }
       for (let at = from; at < held.length; at += 1) {
-        const card = held[at] as GraphCard;
+        const card = held[at];
         if (card.x >= far) {
           break;
         }
@@ -101,7 +101,7 @@ class Cards {
   crossed(points: readonly Point[], except: ReadonlySet<string>, most = Infinity): Set<GraphCard> {
     const hit = new Set<GraphCard>();
     for (let at = 0; at + 1 < points.length && hit.size < most; at += 1) {
-      const [from, to] = [points[at] as Point, points[at + 1] as Point];
+      const [from, to] = [points[at], points[at + 1]];
       this.scan(Math.min(from[0], to[0]), Math.max(from[0], to[0]), Math.min(from[1], to[1]), Math.max(from[1], to[1]), (card) => {
         if (!except.has(card.id)) {
           hit.add(card);
