@@ -265,6 +265,30 @@ describe("writing the record", () => {
     expect(text).toContain(["1 _CARD @I1@", "2 _POS 2 2", "1 _CARD @I2@", "2 _POS 3 3", "1 _NAME Mother's side"].join("\n"));
   });
 
+  it("keeps a line under a card where it stands, through two moves that change only the two _POS lines", () => {
+    const base = file(HEAD551, ["0 @DMR_LAYOUT@ _DMR_LAYOUT", "1 _VERS 1", "1 _CARD @I1@", "2 _POS 1 1", "2 _COLR #c33", "1 _CARD @I2@", "2 _POS 2 2", "1 _NAME Mother's side"]);
+    const moved = write(write(base, places({ "@I1@": [1.5, 1], "@I2@": [2, 2] })), places({ "@I1@": [1.5, 1], "@I2@": [2, 2.5] }));
+    const differing = base.split("\n").filter((line, at) => line !== moved.split("\n")[at]);
+
+    expect(moved).toContain("1 _CARD @I1@\n2 _POS 1.5 1\n2 _COLR #c33\n1 _CARD @I2@\n2 _POS 2 2.5\n1 _NAME Mother's side");
+    expect(differing).toEqual(["2 _POS 1 1", "2 _POS 2 2"]);
+  });
+
+  it("keeps a three-level line under a card, and a card put in after it", () => {
+    const base = file(HEAD551, ["0 @DMR_LAYOUT@ _DMR_LAYOUT", "1 _VERS 1", "1 _CARD @I1@", "2 _POS 1 1", "2 _STYLE a", "3 _FILL b", "4 _TONE c"]);
+    const text = write(base, places({ "@I1@": [1, 1], "@I2@": [4, 4] }));
+
+    expect(text).toContain("2 _POS 1 1\n2 _STYLE a\n3 _FILL b\n4 _TONE c\n1 _CARD @I2@\n2 _POS 4 4");
+  });
+
+  it("takes the lines under a card or a node with it when it goes", () => {
+    const base = file(HEAD551, ["0 @DMR_LAYOUT@ _DMR_LAYOUT", "1 _VERS 1", "1 _CARD @I1@", "2 _POS 1 1", "2 _COLR #c33", "3 _DEEP x", "1 _CARD @I2@", "2 _POS 2 2", "1 _FAM @F1@", "2 _POS 1 1", "2 _COLR #111"]);
+    const text = write(base, places({ "@I2@": [2, 2] }));
+
+    expect(text).not.toMatch(/_COLR|_DEEP|@I1@\n2 _POS|_FAM/u);
+    expect(text).toContain("1 _CARD @I2@\n2 _POS 2 2\n0 TRLR");
+  });
+
   it("adds a person in the file's order, after the person before them", () => {
     const base = file(HEAD551, ["0 @DMR_LAYOUT@ _DMR_LAYOUT", "1 _VERS 1", "1 _CARD @I1@", "2 _POS 1 1", "1 _CARD @I3@", "2 _POS 5 5"]);
     const text = write(base, places({ "@I1@": [1, 1], "@I2@": [2, 2], "@I3@": [5, 5] }));
