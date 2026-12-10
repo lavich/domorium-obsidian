@@ -1,9 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { GedcomLanguageService } from "@domorium/language-service";
+
 import { resetLanguage, setLanguage } from "../i18n";
-import { curieIndex, indexOf } from "../testing/curie";
+import { CURIE, curieIndex, indexOf } from "../testing/curie";
 import { installObsidianDom } from "../testing/obsidianDom";
+import { TextTab } from "../testing/textTab";
+import { arrangementEdit, readArrangement, resetEdit } from "./arrangement";
 import { HOVER_DELAY } from "./dom";
 import type { BranchScope } from "./branchScope";
 import { generated } from "../../tests/generated";
@@ -32,6 +36,8 @@ let host: {
   setIcon: ReturnType<typeof vi.fn<(element: HTMLElement, icon: string) => void>>;
   menu: ReturnType<typeof vi.fn<NonNullable<FileGraphHost["menu"]>>>;
   directionChosen: ReturnType<typeof vi.fn<NonNullable<FileGraphHost["directionChosen"]>>>;
+  arrange: ReturnType<typeof vi.fn<FileGraphHost["arrange"]>>;
+  resetArrangement: ReturnType<typeof vi.fn<FileGraphHost["resetArrangement"]>>;
 };
 
 beforeAll(installObsidianDom);
@@ -47,6 +53,8 @@ beforeEach(() => {
     }),
     menu: vi.fn(),
     directionChosen: vi.fn(),
+    arrange: vi.fn(() => true),
+    resetArrangement: vi.fn(() => true),
   };
 });
 
@@ -104,6 +112,10 @@ function key(target: Element | null | undefined, which: string): KeyboardEvent {
   const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: which });
   target?.dispatchEvent(event);
   return event;
+}
+
+function keyUp(target: Element | null | undefined, which: string): void {
+  target?.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, cancelable: true, key: which }));
 }
 
 const frame = () => new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
@@ -443,8 +455,8 @@ describe("the view", () => {
   });
 
   it("ends a drag whose button was let go outside the canvas, and drags with no other button", () => {
-    const drawn = board();
-    const target = card("@I1@");
+    const drawn = board(curie(), { scope: { focus: "@I12@" } });
+    const target = card("@I12@");
     pointer("pointerdown", target, { clientX: 100, clientY: 100 });
     pointer("pointermove", target, { buttons: 1, clientX: 140, clientY: 100 });
     const dragged = drawn.view();
@@ -730,9 +742,9 @@ describe("activating", () => {
     expect(drawnPeople()).toHaveLength(10);
   });
 
-  it("drags from a card once it has moved four pixels, and opens nothing after the drag", () => {
-    const drawn = board();
-    const target = card("@I1@");
+  it("drags a branch from a card once it has moved four pixels, and opens nothing after the drag", () => {
+    const drawn = board(curie(), { scope: { focus: "@I12@" } });
+    const target = card("@I12@");
     const before = drawn.view();
     pointer("pointerdown", target, { clientX: 100, clientY: 100 });
     pointer("pointermove", target, { buttons: 1, clientX: 102, clientY: 101 });
@@ -748,7 +760,7 @@ describe("activating", () => {
     pointer("pointermove", target, { buttons: 1, clientX: 102, clientY: 101 });
     pointer("pointerup", target, { clientX: 102, clientY: 101 });
     click(target);
-    expect(host.select).toHaveBeenCalledWith("@I1@");
+    expect(host.select).toHaveBeenCalledWith("@I12@");
   });
 
   it("on a touch, lights the person and offers the branch first, and opens them on the second", () => {
@@ -918,10 +930,13 @@ describe("the keyboard", () => {
     card("@I1@")?.focus();
     expect(key(card("@I1@"), "Enter").defaultPrevented).toBe(true);
     expect(key(node("@F3@"), " ").defaultPrevented).toBe(true);
+    expect(host.select.mock.calls).toEqual([["@I1@"]]);
+    keyUp(node("@F3@"), " ");
 
     expect(host.select.mock.calls).toEqual([["@I1@"], ["@F3@"]]);
     pill("@I12@")?.focus();
     key(pill("@I12@"), " ");
+    keyUp(pill("@I12@"), " ");
     expect(drawnPeople()).toHaveLength(10);
     expect(document.activeElement?.getAttribute("data-branch")).toBe("@I12@");
   });
@@ -1410,5 +1425,264 @@ describe("turning the graph", () => {
   it("reads the direction of a saved view, and ignores an unknown one", () => {
     expect(readGraphState({ view: { x: 1, y: 2, k: 0.5 }, direction: "LR" }).direction).toBe("LR");
     expect(readGraphState({ view: { x: 1, y: 2, k: 0.5 }, direction: "up" })).not.toHaveProperty("direction");
+  });
+});
+
+describe("moving cards", () => {
+  let tab: TextTab;
+  let drawn: FileGraphBoard;
+  let settings: GraphSettings;
+
+  const open = (text = CURIE, direction: Direction = "TB"): FileGraphBoard => {
+    tab = new TextTab(text);
+    settings = { scope: WHOLE, direction };
+    const written = (edit: Parameters<TextTab["apply"]>[0]): boolean => {
+      const ok = tab.apply(edit);
+      if (ok) {
+        drawn.show(fileTimelineOf(indexOf(tab.text)), settings);
+      }
+      return ok;
+    };
+    host.arrange.mockImplementation((next) => written(arrangementEdit(tab.text, tab.version, readArrangement(tab.service().getDocumentSymbols()), next)));
+    host.resetArrangement.mockImplementation(() => {
+      const current = readArrangement(tab.service().getDocumentSymbols());
+      return current !== null && written(resetEdit(tab.text, tab.version, current));
+    });
+    drawn = new FileGraphBoard(container, host satisfies FileGraphHost);
+    drawn.show(fileTimelineOf(indexOf(tab.text)), settings);
+    drawn.resized(WIDE);
+    return drawn;
+  };
+
+  const placed = (xref: string): readonly [number, number] | undefined =>
+    readArrangement(new GedcomLanguageService(tab.text).getDocumentSymbols())?.cards.get(xref);
+
+  const screen = (xref: string): [number, number] | null => {
+    const found = /translate\(([-\d.e]+),\s*([-\d.e]+)\)/u.exec(person(xref)?.getAttribute("transform") ?? "");
+    const view = drawn.view();
+    return found && view ? [(Number(found[1]) - view.x) * view.k, (Number(found[2]) - view.y) * view.k] : null;
+  };
+
+  const screens = (): Map<string, [number, number]> =>
+    new Map(drawnPeople().flatMap((xref) => [[xref, screen(xref)] as const]).filter((entry): entry is [string, [number, number]] => entry[1] !== null));
+
+  const drag = (target: Element | null | undefined, dx: number, dy: number, release = true): void => {
+    pointer("pointerdown", target, { clientX: 500, clientY: 400 });
+    pointer("pointermove", target, { buttons: 1, clientX: 500 + dx / 2, clientY: 400 + dy / 2 });
+    pointer("pointermove", target, { buttons: 1, clientX: 500 + dx, clientY: 400 + dy });
+    if (release) {
+      pointer("pointerup", target, { clientX: 500 + dx, clientY: 400 + dy });
+    }
+  };
+
+  const stay = (before: Map<string, [number, number]>, except: string[], first = false): void => {
+    const room = first ? 8 * Math.SQRT2 * (drawn.view()?.k ?? 1) + 0.01 : 0.5;
+    for (const [xref, was] of before) {
+      const now = screen(xref);
+      if (!now || except.includes(xref)) {
+        continue;
+      }
+      expect(Math.hypot(now[0] - was[0], now[1] - was[1]), xref).toBeLessThan(room);
+    }
+  };
+
+  it("moves the card dragged and no other, writing the record the first time and rewriting a line after", () => {
+    open();
+    const before = screens();
+    const k = drawn.view()?.k ?? 1;
+    drag(card("@I12@"), 240 * k, -80 * k);
+
+    expect(tab.text).toContain("0 @DMR_LAYOUT@ _DMR_LAYOUT");
+    expect(tab.text.match(/1 _CARD /gu)).toHaveLength(17);
+    stay(before, ["@I12@"], true);
+    const [x, y] = screen("@I12@") ?? [0, 0];
+    expect(x - (before.get("@I12@")?.[0] ?? 0)).toBeCloseTo(240 * k, -1);
+    expect(y - (before.get("@I12@")?.[1] ?? 0)).toBeCloseTo(-80 * k, -1);
+    expect(host.select).not.toHaveBeenCalled();
+
+    const text = tab.text;
+    const second = screens();
+    drag(card("@I12@"), 160 * k, 0);
+    const changed = tab.text.split("\n").filter((line, at) => line !== text.split("\n")[at]);
+
+    expect(changed).toHaveLength(1);
+    stay(second, ["@I12@"]);
+  });
+
+  it("writes the place read along the turned axes, and the same record turned", () => {
+    open(CURIE, "LR");
+    const k = drawn.view()?.k ?? 1;
+    const before = placed("@I12@");
+    drag(card("@I12@"), 0, 160 * k);
+    const first = placed("@I12@");
+    drawn.setDirection("TB", true);
+
+    expect(before).toBeUndefined();
+    expect(first).toBeDefined();
+    expect(tab.text).toContain("_DMR_LAYOUT");
+    const written = tab.text;
+    drawn.setDirection("LR", true);
+    expect(tab.text).toBe(written);
+  });
+
+  it("moves a family's node on its own, writing a _FAM for it", () => {
+    open();
+    const before = screens();
+    const k = drawn.view()?.k ?? 1;
+    drag(node("@F3@"), 0, 160 * k);
+
+    expect(tab.text).toContain("1 _FAM @F3@");
+    expect(tab.text).not.toContain("_FAM @F1@");
+    stay(before, [], true);
+    expect(node("@F3@")).not.toBeNull();
+  });
+
+  it("puts a node back between its spouses from the node's menu, removing its _FAM", () => {
+    open();
+    const k = drawn.view()?.k ?? 1;
+    drag(node("@F3@"), 0, 160 * k);
+    node("@F3@")?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    const choices = host.menu.mock.calls.at(-1)?.[0] ?? [];
+
+    expect(choices.map((one) => one.title)).toEqual(["Put the node back between the spouses", "Reset arrangement"]);
+    choices[0]?.run();
+    expect(tab.text).not.toContain("_FAM");
+    expect(tab.text).toContain("_DMR_LAYOUT");
+  });
+
+  it("keeps every card where it stands after an edit adds a person, and writes them where they stand on the next drop", () => {
+    open();
+    const k = drawn.view()?.k ?? 1;
+    drag(card("@I12@"), 80 * k, 0);
+    const edited = tab.text.replace("0 TRLR", "0 @I99@ INDI\n1 NAME Nouvelle /Curie/\n1 FAMC @F4@\n0 TRLR").replace("1 CHIL @I12@", "1 CHIL @I12@\n1 CHIL @I99@");
+    const before = screens();
+    drawn.show(fileTimelineOf(indexOf(edited)), settings);
+
+    stay(before, []);
+    expect(person("@I99@") === null || screen("@I99@") !== null).toBe(true);
+    tab.replace(edited);
+    drag(card("@I12@"), 80 * k, 0);
+    expect(placed("@I99@")).toBeDefined();
+  });
+
+  it("keeps the others still when the drop is past the bounds, in a graph running bottom to top", () => {
+    open(CURIE, "BT");
+    const before = screens();
+    const k = drawn.view()?.k ?? 1;
+    drag(card("@I12@"), 0, -3000 * k);
+
+    stay(before, ["@I12@"], true);
+    expect(tab.text).toContain("_DMR_LAYOUT");
+  });
+
+  it("holds the arrangement for the session after the file refuses it, with the card where it was moved", () => {
+    open();
+    host.arrange.mockImplementation(() => false);
+    const before = screens();
+    const k = drawn.view()?.k ?? 1;
+    drag(card("@I12@"), 240 * k, 0);
+
+    expect(tab.text).toBe(CURIE);
+    expect((screen("@I12@")?.[0] ?? 0) - (before.get("@I12@")?.[0] ?? 0)).toBeCloseTo(240 * k, -1);
+    stay(before, ["@I12@"], true);
+    drawn.show(fileTimelineOf(indexOf(CURIE)), settings);
+    expect((screen("@I12@")?.[0] ?? 0) - (before.get("@I12@")?.[0] ?? 0)).toBeCloseTo(240 * k, -1);
+    drawn.show(fileTimelineOf(indexOf(CURIE.replace("0 TRLR", "0 @DMR_LAYOUT@ _DMR_LAYOUT\n1 _VERS 1\n1 _CARD @I12@\n2 _POS 0 0\n0 TRLR"))), settings);
+    expect(screen("@I12@")?.[0]).toBeDefined();
+  });
+
+  it("writes ten right arrows as one move a unit further on, after 700 ms without a key", () => {
+    vi.useFakeTimers();
+    open();
+    drag(card("@I12@"), 0, 0.001);
+    const target = card("@I12@");
+    target?.focus();
+    const base = host.arrange.mock.calls.length;
+    for (let at = 0; at < 10; at += 1) {
+      key(target, "ArrowRight");
+    }
+    expect(host.arrange.mock.calls.length).toBe(base);
+    vi.advanceTimersByTime(699);
+    expect(host.arrange.mock.calls.length).toBe(base);
+    vi.advanceTimersByTime(2);
+
+    expect(host.arrange.mock.calls.length).toBe(base + 1);
+    expect(container.querySelector(".gedcom-fg-live")?.textContent).toContain("moved to");
+  });
+
+  it("moves by a whole unit with Shift", () => {
+    vi.useFakeTimers();
+    open();
+    const k = drawn.view()?.k ?? 1;
+    drag(card("@I12@"), 0, 160 * k);
+    const was = placed("@I12@") ?? [0, 0];
+    const target = card("@I12@");
+    target?.focus();
+    target?.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, cancelable: true, key: "ArrowDown", shiftKey: true }));
+    vi.advanceTimersByTime(800);
+
+    expect(placed("@I12@")?.[1]).toBeCloseTo(was[1] + 1, 6);
+    expect(placed("@I12@")?.[0]).toBe(was[0]);
+  });
+
+  it("pans, selecting nothing and writing nothing, where Space is held over the graph", () => {
+    open();
+    const canvas = container.querySelector(".gedcom-fg-canvas");
+    canvas?.dispatchEvent(new PointerEvent("pointerenter"));
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: " " }));
+    const before = drawn.view();
+    drag(card("@I12@"), 100, 0);
+    click(card("@I12@"));
+    document.body.dispatchEvent(new KeyboardEvent("keyup", { bubbles: true, key: " " }));
+
+    expect(drawn.view()?.x).not.toBe(before?.x);
+    expect(host.arrange).not.toHaveBeenCalled();
+    expect(host.select).not.toHaveBeenCalled();
+  });
+
+  it("is put back by Escape before release", () => {
+    open();
+    const before = screens();
+    drag(card("@I12@"), 200, 0, false);
+    document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
+    pointer("pointerup", card("@I12@"), { clientX: 700, clientY: 400 });
+
+    expect(host.arrange).not.toHaveBeenCalled();
+    stay(before, []);
+  });
+
+  it("draws the lines of the dragged card's families with it before the drop", () => {
+    open();
+    const line = (): string | null => container.querySelector(".gedcom-fg-line[data-child='@I12@']")?.getAttribute("d") ?? null;
+    const was = line();
+    drag(card("@I12@"), 0, 300, false);
+
+    expect(was).not.toBeNull();
+    expect(line()).not.toBe(was);
+    expect(host.arrange).not.toHaveBeenCalled();
+  });
+
+  it("opens the menu with Reset arrangement only in an arranged file, and resets from it", () => {
+    open();
+    const canvas = container.querySelector(".gedcom-fg-canvas");
+    canvas?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    expect(host.menu).not.toHaveBeenCalled();
+
+    const k = drawn.view()?.k ?? 1;
+    drag(card("@I12@"), 100 * k, 0);
+    canvas?.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 5 }));
+    const choices = host.menu.mock.calls.at(-1)?.[0] ?? [];
+    expect(choices.map((one) => one.title)).toEqual(["Reset arrangement"]);
+    choices[0]?.run();
+
+    expect(tab.text).toBe(CURIE);
+  });
+
+  it("does not let a card of a branch be moved", () => {
+    open();
+    drawn.show(fileTimelineOf(indexOf(tab.text)), { scope: { focus: "@I12@" }, direction: "TB" });
+    drag(card("@I12@"), 100, 0);
+
+    expect(host.arrange).not.toHaveBeenCalled();
   });
 });

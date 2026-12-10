@@ -31,6 +31,8 @@ let host: {
   graphDirection: () => "TB" | "LR";
   menu: ReturnType<typeof vi.fn<FileViewsHost["menu"]>>;
   directionChosen: ReturnType<typeof vi.fn<FileViewsHost["directionChosen"]>>;
+  arrange: ReturnType<typeof vi.fn<FileViewsHost["arrange"]>>;
+  resetArrangement: ReturnType<typeof vi.fn<FileViewsHost["resetArrangement"]>>;
 };
 
 beforeAll(() => {
@@ -81,6 +83,8 @@ beforeEach(() => {
     graphDirection: () => "TB",
     menu: vi.fn(),
     directionChosen: vi.fn(),
+    arrange: vi.fn(() => true),
+    resetArrangement: vi.fn(() => true),
   };
 });
 

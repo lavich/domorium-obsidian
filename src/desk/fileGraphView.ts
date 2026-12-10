@@ -1,6 +1,8 @@
 import { searchOver, type FloatingSearch } from "./floatingSearch";
 import { BranchScopeBar, readBranchScope, sameBranch, type BranchScope } from "./branchScope";
-import { fileGraphOf, type Direction } from "./fileGraph";
+import { arrangedLayout } from "./arrangedLayout";
+import { placeOf, samePlaces, snap, type Place, type Places } from "./arrangement";
+import { fileGraphOf, graphInputOf, placesOf, type Direction, type FileGraphLayout, type Point } from "./fileGraph";
 import type { FileTimeline } from "./fileTimeline";
 import { paintStyle } from "./surnameHue";
 import type { MenuChoice } from "./dom";
@@ -13,7 +15,10 @@ import {
   type GraphWindow,
   type Opening,
 } from "./graphCanvas";
+import type { Grab } from "./graphInput";
+import type { GraphLine, GraphNode } from "./fileGraph";
 import { familyTitle, lifelineYears, personName } from "./labels";
+import { t } from "../i18n";
 
 export { polyline, fitText, ZOOM, type GraphView, type GraphWindow } from "./graphCanvas";
 
@@ -37,10 +42,20 @@ export interface FileGraphHost {
   /** `view` is absent until the canvas has had a size. */
   stateChanged(settings: { scope: BranchScope; view?: GraphView; direction: Direction }): void;
   setIcon(element: HTMLElement, icon: string): void;
-  menu(choices: MenuChoice[], at: HTMLElement): void;
+  menu(choices: MenuChoice[], at: HTMLElement | { x: number; y: number }): void;
   directionChosen(direction: Direction): void;
+  /** Writes the arrangement into the file as one change; whether it was applied. */
+  arrange(next: Places): boolean;
+  /** Removes the arrangement from the file as one change; whether it was applied. */
+  resetArrangement(): boolean;
   /** The picture the person's page shows, where it can be shown. */
 }
+
+const WHOLE_FILE: BranchScope = {};
+const NUDGE_WAIT = 700;
+const PREVIEW_MOST = 3000;
+
+const centreOf = (card: { x: number; y: number; width: number; height: number }): Point => [card.x + card.width / 2, card.y + card.height / 2];
 
 const finite = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
 
@@ -66,6 +81,10 @@ export class FileGraphBoard {
   private scope: BranchScope = readBranchScope(null);
   private shown: unknown = null;
   private direction: Direction = "TB";
+  /** Places the graph draws from instead of the file's: a keyboard burst not yet written, or an arrangement the file refused. */
+  private local: Places | null = null;
+  private refused: { base: Places | null } | null = null;
+  private burst: number | null = null;
 
   constructor(
     parent: HTMLElement,
@@ -81,6 +100,11 @@ export class FileGraphBoard {
       activateFamily: (xref) => this.host.select(xref),
       branch: (xref) => this.setScope({ focus: xref === this.scope.focus ? undefined : xref }),
       viewChanged: (view) => this.host.stateChanged({ scope: scopeOf(this.scope), view, direction: this.direction }),
+      movable: () => this.movable(),
+      preview: (grab, centre) => this.preview(grab, centre),
+      moved: (grab, centre) => this.moved(grab, centre),
+      nudged: (grab, dx, dy) => this.nudged(grab, dx, dy),
+      choices: (grab) => this.choices(grab),
     }, {
       setIcon: (element, icon) => this.host.setIcon(element, icon),
       menu: (choices, at) => this.host.menu(choices, at),
@@ -93,6 +117,7 @@ export class FileGraphBoard {
     const scope = scopeOf(settings.scope);
     const { direction } = settings;
     const first = this.model === null;
+    this.catchUp(model);
     const scoped = !sameBranch(scope, this.scope);
     const turned = direction !== this.direction;
     if (!first && !scoped && !turned && model === this.model) {
@@ -131,7 +156,7 @@ export class FileGraphBoard {
       this.find.refresh();
       return;
     }
-    const layout = fileGraphOf(model, this.scope, direction);
+    const layout = fileGraphOf(model, this.scope, direction, this.local);
     const anchor = [this.canvas.selectedId(), this.scope.focus, this.canvas.nearestToCentre()].find(
       (id): id is string => typeof id === "string" && layout.card.has(id),
     );
@@ -230,7 +255,7 @@ export class FileGraphBoard {
     if (!model) {
       return;
     }
-    const layout = fileGraphOf(model, this.scope, this.direction);
+    const layout = fileGraphOf(model, this.scope, this.direction, this.local);
     const focus = layout.focus === null ? undefined : model.people.get(layout.focus);
     this.scopeBar.draw({
       total: model.people.size,
@@ -240,8 +265,215 @@ export class FileGraphBoard {
     if (this.shown === layout && !opening) {
       return;
     }
+    const before = this.shown as FileGraphLayout | null;
+    const from = before && this.originOf(before);
+    const to = this.originOf(layout);
+    const moved: Point | undefined =
+      !opening && from && to && (before?.origin || layout.origin) ? [to[0] - from[0], to[1] - from[1]] : undefined;
     this.shown = layout;
-    this.canvas.show(sceneOf(model, layout, this.scope), opening);
+    this.canvas.show(sceneOf(model, layout, this.scope), opening, moved);
+  }
+
+  dispose(): void {
+    this.flush();
+  }
+
+  private originOf(layout: FileGraphLayout): Point | null {
+    if (layout.origin) {
+      return layout.origin;
+    }
+    const root = this.model?.rows[0];
+    const card = root === undefined ? undefined : layout.card.get(root);
+    return card ? centreOf(card) : null;
+  }
+
+  /** Where the graph draws from: the file's record unless the board holds places of its own, and which of them stands. */
+  private catchUp(model: FileTimeline): void {
+    const held = this.local;
+    if (held === null) {
+      return;
+    }
+    const now = placesOf(model);
+    if (samePlaces(now, held)) {
+      this.local = null;
+      this.refused = null;
+    } else if (this.refused && !samePlaces(this.refused.base, placesOf(model))) {
+      this.local = null;
+      this.refused = null;
+    }
+  }
+
+  private movable(): boolean {
+    const model = this.model;
+    return model !== null && this.scope.focus === undefined && model.arrangement?.foreign !== true;
+  }
+
+  /** The places of the whole file with `grab` at `centre`: every card where the graph draws it, so that nothing but the grabbed one moves. */
+  private placesWith(grab: Grab, centre: Point): Places | null {
+    const model = this.model;
+    if (!model) {
+      return null;
+    }
+    const layout = fileGraphOf(model, WHOLE_FILE, this.direction, this.local);
+    const base = placesOf(model, this.local);
+    const origin = base ? layout.origin : this.originOf(layout);
+    if (!origin) {
+      return null;
+    }
+    const cards = new Map<string, Place>();
+    for (const xref of model.people.keys()) {
+      const card = layout.card.get(xref);
+      const place = base?.cards.get(xref) ?? (card ? snap(placeOf(centreOf(card), origin, this.direction)) : undefined);
+      if (place) {
+        cards.set(xref, place);
+      }
+    }
+    const nodes = new Map<string, Place>();
+    for (const xref of model.families.keys()) {
+      const place = base?.nodes.get(xref);
+      if (place) {
+        nodes.set(xref, place);
+      }
+    }
+    const moved = snap(placeOf(centre, origin, this.direction));
+    (grab.node ? nodes : cards).set(grab.id, moved);
+    return this.inFileOrder({ cards, nodes }, model);
+  }
+
+  private inFileOrder(places: Places, model: FileTimeline): Places {
+    const order = <T>(keys: Iterable<string>, from: ReadonlyMap<string, T>): Map<string, T> =>
+      new Map([...keys].flatMap((key) => (from.has(key) ? [[key, from.get(key) as T] as const] : [])));
+    return { cards: order(model.people.keys(), places.cards), nodes: order(model.families.keys(), places.nodes) };
+  }
+
+  private preview(grab: Grab, centre: Point): { nodes: GraphNode[]; lines: GraphLine[] } | null {
+    const model = this.model;
+    const drawn = this.shown as FileGraphLayout | null;
+    const next = this.placesWith(grab, centre);
+    if (!model || !drawn || !next || model.people.size > PREVIEW_MOST) {
+      return null;
+    }
+    const layout = arrangedLayout(model, graphInputOf(model, WHOLE_FILE), next, this.direction);
+    const from = layout.origin;
+    const to = this.originOf(drawn);
+    if (!from || !to) {
+      return null;
+    }
+    const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
+    const shift = ([x, y]: Point): Point => [x + dx, y + dy];
+    const families = new Set(grab.node ? [grab.id] : [...model.families.values()].filter((family) => family.spouses.includes(grab.id) || family.children.includes(grab.id)).map((family) => family.xref));
+    return {
+      nodes: layout.nodes.filter((node) => families.has(node.family)).map((node) => ({ ...node, x: node.x + dx, y: node.y + dy, joins: node.joins.map((join) => join.map(shift)) })),
+      lines: layout.lines.filter((line) => families.has(line.family)).map((line) => ({ ...line, points: line.points.map(shift) })),
+    };
+  }
+
+  private moved(grab: Grab, centre: Point): void {
+    const next = this.placesWith(grab, centre);
+    if (next) {
+      this.commit(next);
+    }
+  }
+
+  private nudged(grab: Grab, dx: number, dy: number): void {
+    const model = this.model;
+    const layout = this.shown as FileGraphLayout | null;
+    const found = grab.node ? layout?.node.get(grab.id) : layout?.card.get(grab.id);
+    if (!model || !found) {
+      return;
+    }
+    const from: Point = "kind" in found ? [found.x, found.y] : centreOf(found);
+    const next = this.placesWith(grab, [from[0] + dx, from[1] + dy]);
+    if (!next) {
+      return;
+    }
+    const view = this.root.ownerDocument.defaultView ?? window;
+    if (this.burst !== null) {
+      view.clearTimeout(this.burst);
+    }
+    this.local = next;
+    this.burst = view.setTimeout(() => this.flush(), NUDGE_WAIT);
+    this.relayout(null);
+    const place = (grab.node ? next.nodes : next.cards).get(grab.id);
+    const person = model.people.get(grab.id);
+    if (place) {
+      const name = person ? personName(person.row) : grab.id;
+      this.canvas.announce(t("fileGraph.moved", { name, x: String(place[0]), y: String(place[1]) }));
+    }
+  }
+
+  /** Writes a keyboard burst now, as a drop would. */
+  private flush(): void {
+    if (this.burst === null) {
+      return;
+    }
+    (this.root.ownerDocument.defaultView ?? window).clearTimeout(this.burst);
+    this.burst = null;
+    if (this.local) {
+      this.commit(this.local);
+    }
+  }
+
+  private commit(next: Places): void {
+    if (this.burst !== null) {
+      (this.root.ownerDocument.defaultView ?? window).clearTimeout(this.burst);
+      this.burst = null;
+    }
+    const base = this.model ? placesOf(this.model) : null;
+    this.local = next;
+    this.refused = null;
+    if (!this.host.arrange(next)) {
+      this.refused = { base };
+    }
+    this.relayout(null);
+  }
+
+  private reset(): void {
+    this.local = null;
+    this.refused = null;
+    if (this.burst !== null) {
+      (this.root.ownerDocument.defaultView ?? window).clearTimeout(this.burst);
+      this.burst = null;
+    }
+    if (this.model?.arrangement) {
+      this.host.resetArrangement();
+    }
+    this.relayout(null);
+  }
+
+  private putBack(family: string): void {
+    const model = this.model;
+    const base = model && placesOf(model, this.local);
+    if (!model || !base) {
+      return;
+    }
+    const nodes = new Map(base.nodes);
+    nodes.delete(family);
+    this.commit(this.inFileOrder({ cards: base.cards, nodes }, model));
+  }
+
+  private choices(grab: Grab | null): MenuChoice[] {
+    const model = this.model;
+    const places = model && placesOf(model, this.local);
+    if (!places) {
+      return [];
+    }
+    const found: MenuChoice[] = [];
+    if (grab?.node && places.nodes.has(grab.id)) {
+      found.push({ title: t("fileGraph.putNodeBack"), icon: "undo-2", checked: false, run: () => this.putBack(grab.id) });
+    }
+    found.push({ title: t("fileGraph.resetArrangement"), icon: "rotate-ccw", checked: false, run: () => this.reset() });
+    return found;
+  }
+
+  /** The command's way in: the arrangement of the file reset, where it has one. */
+  resetArrangement(): void {
+    this.reset();
+  }
+
+  hasArrangement(): boolean {
+    const model = this.model;
+    return model !== null && placesOf(model, this.local) !== null;
   }
 
 }

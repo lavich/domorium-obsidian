@@ -4,6 +4,7 @@ import type { GenealogyIndex } from "../genealogy";
 import { openingMemory, type ViewKind } from "./deskState";
 import { fileTimelineOf } from "./fileTimeline";
 import type { MenuChoice } from "./dom";
+import type { Places } from "./arrangement";
 import type { Direction } from "./fileGraph";
 import { FileGraphBoard, type GraphState } from "./fileGraphView";
 import { FileTimelineBoard, type TimelineState } from "./fileTimelineView";
@@ -28,8 +29,10 @@ export interface FileViewsHost {
   coarsePointer(): boolean;
   /** The direction every graph runs in, read whenever the graph is shown. */
   graphDirection(): Direction;
-  menu(choices: MenuChoice[], at: HTMLElement): void;
+  menu(choices: MenuChoice[], at: HTMLElement | { x: number; y: number }): void;
   directionChosen(direction: Direction): void;
+  arrange(next: Places): boolean;
+  resetArrangement(): boolean;
 }
 
 /** What a view is shown with: the tab's own memory over what the boards last reported. */
@@ -123,6 +126,15 @@ export class FileViews {
     }
   }
 
+  /** Whether the graph on show draws an arrangement, which **Reset arrangement** then removes. */
+  hasArrangement(): boolean {
+    return this.shownKind === "graph" && (this.graph?.hasArrangement() ?? false);
+  }
+
+  resetArrangement(): void {
+    this.graph?.resetArrangement();
+  }
+
   canBranchSelected(): boolean {
     return this.timeline?.canBranch() ?? false;
   }
@@ -163,6 +175,7 @@ export class FileViews {
 
   /** Another file: no board, no memory. */
   reset(): void {
+    this.graph?.dispose();
     this.parkOthers(null);
     for (const kind of KINDS) {
       this.roots[kind]?.remove();
@@ -273,6 +286,8 @@ export class FileViews {
       setIcon: (element, icon) => this.host.setIcon(element, icon),
       menu: (choices, at) => this.host.menu(choices, at),
       directionChosen: (direction) => this.host.directionChosen(direction),
+      arrange: (next) => this.host.arrange(next),
+      resetArrangement: () => this.host.resetArrangement(),
     });
   }
 

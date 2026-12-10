@@ -1,13 +1,218 @@
 // @vitest-environment happy-dom
-import { expect, it, vi } from "vitest";
-import { GraphInput, type GraphInputHost } from "./graphInput";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { installObsidianDom } from "../testing/obsidianDom";
+import { GraphInput, type Grab, type GraphInputHost } from "./graphInput";
+
+let el: HTMLElement;
+let card: HTMLElement;
+let view: { x: number; y: number; k: number };
+let grabbing: Grab | null;
+let fn: Record<"apply" | "dragged" | "dropped" | "cancelled" | "menu" | "grab", ReturnType<typeof vi.fn>>;
+let input: GraphInput;
+
+const pointer = (type: string, target: Element, init: PointerEventInit = {}): void => {
+  target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: "mouse", buttons: type === "pointerup" ? 0 : 1, ...init }));
+};
+const keys = (type: "keydown" | "keyup", key: string, target: Element = document.body): KeyboardEvent => {
+  const event = new KeyboardEvent(type, { bubbles: true, cancelable: true, key });
+  target.dispatchEvent(event);
+  return event;
+};
+
+beforeAll(installObsidianDom);
+beforeEach(() => {
+  vi.useFakeTimers();
+  el = document.createElement("div");
+  card = document.createElement("div");
+  el.append(card);
+  document.body.replaceChildren(el);
+  view = { x: 0, y: 0, k: 1 };
+  grabbing = null;
+  fn = {
+    apply: vi.fn((at: typeof view) => {
+      view = at;
+    }),
+    dragged: vi.fn(),
+    dropped: vi.fn(),
+    cancelled: vi.fn(),
+    menu: vi.fn(),
+    grab: vi.fn((event: PointerEvent) => (event.target === card ? grabbing : null)),
+  };
+  const host: GraphInputHost = {
+    el,
+    transform: () => view,
+    stopGlide: vi.fn(),
+    zoomAt: vi.fn(),
+    panBy: vi.fn(),
+    hideTip: vi.fn(),
+    onControls: () => false,
+    hovered: vi.fn(),
+    left: vi.fn(),
+    ...fn,
+  } as unknown as GraphInputHost;
+  input = new GraphInput(host);
+  input.listen();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("a press on something that can be grabbed", () => {
+  beforeEach(() => {
+    grabbing = { id: "@I1@", node: false };
+  });
+
+  it("moves it and not the graph, and drops it where the pointer is let go", () => {
+    pointer("pointerdown", card, { clientX: 10, clientY: 10 });
+    pointer("pointermove", card, { clientX: 40, clientY: 30 });
+    pointer("pointermove", card, { clientX: 70, clientY: 50 });
+    pointer("pointerup", card, { clientX: 70, clientY: 50 });
+
+    expect(fn.dragged).toHaveBeenLastCalledWith(grabbing, 60, 40);
+    expect(fn.dropped).toHaveBeenCalledWith(grabbing, 60, 40);
+    expect(fn.apply).not.toHaveBeenCalled();
+    expect(input.swallows()).toBe(true);
+  });
+
+  it("is a click, not a move, below the drag threshold", () => {
+    pointer("pointerdown", card, { clientX: 10, clientY: 10 });
+    pointer("pointermove", card, { clientX: 12, clientY: 11 });
+    pointer("pointerup", card, { clientX: 12, clientY: 11 });
+
+    expect(fn.dragged).not.toHaveBeenCalled();
+    expect(fn.dropped).not.toHaveBeenCalled();
+    expect(input.swallows()).toBe(false);
+  });
+
+  it("is put back by Escape, and nothing is dropped when the pointer is let go", () => {
+    pointer("pointerdown", card, { clientX: 10, clientY: 10 });
+    pointer("pointermove", card, { clientX: 60, clientY: 10 });
+    keys("keydown", "Escape");
+    pointer("pointermove", card, { clientX: 90, clientY: 10 });
+    pointer("pointerup", card, { clientX: 90, clientY: 10 });
+
+    expect(fn.cancelled).toHaveBeenCalledWith(grabbing);
+    expect(fn.dropped).not.toHaveBeenCalled();
+    expect(fn.dragged).toHaveBeenCalledTimes(1);
+  });
+
+  it("is put back where the pointer is cancelled", () => {
+    pointer("pointerdown", card, { clientX: 10, clientY: 10 });
+    pointer("pointermove", card, { clientX: 60, clientY: 10 });
+    pointer("pointercancel", card);
+
+    expect(fn.cancelled).toHaveBeenCalledWith(grabbing);
+    expect(fn.dropped).not.toHaveBeenCalled();
+  });
+
+  it("is put back by a second touch, which turns into the pinch", () => {
+    pointer("pointerdown", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+    pointer("pointermove", card, { clientX: 60, clientY: 10, pointerType: "touch" });
+    pointer("pointerdown", el, { clientX: 200, clientY: 100, pointerType: "touch", pointerId: 2 });
+    pointer("pointermove", el, { clientX: 300, clientY: 100, pointerType: "touch", pointerId: 2 });
+
+    expect(fn.cancelled).toHaveBeenCalledWith(grabbing);
+    expect(fn.apply).toHaveBeenCalled();
+    expect(fn.dropped).not.toHaveBeenCalled();
+  });
+
+  it("is not grabbed with the middle button, which pans wherever it presses", () => {
+    const down = new PointerEvent("pointerdown", { bubbles: true, cancelable: true, pointerId: 1, pointerType: "mouse", button: 1, buttons: 4, clientX: 10, clientY: 10 });
+    card.dispatchEvent(down);
+    pointer("pointermove", card, { clientX: 40, clientY: 25, buttons: 4 });
+
+    expect(down.defaultPrevented).toBe(true);
+    expect(fn.grab).not.toHaveBeenCalled();
+    expect(fn.apply).toHaveBeenLastCalledWith({ x: 30, y: 15, k: 1 });
+  });
+
+  it("is not grabbed while Space is held over the graph, which pans from it", () => {
+    el.dispatchEvent(new PointerEvent("pointerenter"));
+    keys("keydown", " ");
+    pointer("pointerdown", card, { clientX: 10, clientY: 10 });
+    pointer("pointermove", card, { clientX: 50, clientY: 10 });
+    pointer("pointerup", card, { clientX: 50, clientY: 10 });
+
+    expect(fn.grab).not.toHaveBeenCalled();
+    expect(fn.apply).toHaveBeenLastCalledWith({ x: 40, y: 0, k: 1 });
+    expect(input.spaceDragged()).toBe(true);
+    keys("keyup", " ");
+  });
+});
+
+describe("Space", () => {
+  it("is not taken while the pointer is away from the graph, or in a field", () => {
+    keys("keydown", " ");
+    const field = document.createElement("input");
+    el.append(field);
+    el.dispatchEvent(new PointerEvent("pointerenter"));
+    keys("keydown", " ", field);
+
+    expect(el.classList.contains("is-space")).toBe(false);
+  });
+
+  it("marks the graph while held and forgets a drag the last time it was held", () => {
+    el.dispatchEvent(new PointerEvent("pointerenter"));
+    keys("keydown", " ");
+    expect(el.classList.contains("is-space")).toBe(true);
+    pointer("pointerdown", el, { clientX: 0, clientY: 0 });
+    pointer("pointermove", el, { clientX: 30, clientY: 0 });
+    pointer("pointerup", el, { clientX: 30, clientY: 0 });
+    keys("keyup", " ");
+    expect(el.classList.contains("is-space")).toBe(false);
+    expect(input.spaceDragged()).toBe(true);
+
+    keys("keydown", " ");
+    expect(input.spaceDragged()).toBe(false);
+    keys("keyup", " ");
+  });
+});
+
+describe("a press on the background", () => {
+  it("still pans the graph", () => {
+    pointer("pointerdown", el, { clientX: 10, clientY: 10 });
+    pointer("pointermove", el, { clientX: 40, clientY: 20 });
+
+    expect(fn.apply).toHaveBeenLastCalledWith({ x: 30, y: 10, k: 1 });
+  });
+});
+
+describe("the menu", () => {
+  it("opens on a secondary click, with no browser menu", () => {
+    const event = new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 5, clientY: 6 });
+    card.dispatchEvent(event);
+
+    expect(event.defaultPrevented).toBe(true);
+    expect(fn.menu).toHaveBeenCalledWith(event);
+  });
+
+  it("opens on a touch held without moving, and the lift is no click", () => {
+    pointer("pointerdown", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+    vi.advanceTimersByTime(600);
+    pointer("pointerup", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+
+    expect(fn.menu).toHaveBeenCalledWith(expect.objectContaining({ clientX: 10, clientY: 10, target: card }));
+    expect(input.swallows()).toBe(true);
+  });
+
+  it("does not open on a touch that moves, or that is let go in time", () => {
+    pointer("pointerdown", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+    pointer("pointermove", card, { clientX: 60, clientY: 10, pointerType: "touch" });
+    vi.advanceTimersByTime(600);
+    pointer("pointerup", card, { clientX: 60, clientY: 10, pointerType: "touch" });
+    pointer("pointerdown", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+    pointer("pointerup", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+    vi.advanceTimersByTime(600);
+
+    expect(fn.menu).not.toHaveBeenCalled();
+  });
+});
 
 it("keeps a touch on the graph from reaching the workspace that opens the side panels", () => {
   const outer = document.createElement("div");
-  const el = document.createElement("div");
   outer.appendChild(el);
-  const host = { el } as unknown as GraphInputHost;
-  new GraphInput(host).listen();
   const seen = vi.fn();
   outer.addEventListener("touchstart", seen);
   outer.addEventListener("touchmove", seen);

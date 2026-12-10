@@ -139,7 +139,7 @@ function detour(from: Point, to: Point, entry: Entry, boxes: readonly Box[]): Po
       if ((open[parent]?.f ?? 0) <= item.f) {
         break;
       }
-      open[at] = open[parent] as (typeof open)[number];
+      open[at] = open[parent] ?? item;
       at = parent;
     }
     open[at] = item;
@@ -155,7 +155,7 @@ function detour(from: Point, to: Point, entry: Entry, boxes: readonly Box[]): Po
         if (lower >= open.length || (open[lower]?.f ?? 0) >= last.f) {
           break;
         }
-        open[at] = open[lower] as (typeof open)[number];
+        open[at] = open[lower] ?? last;
         at = lower;
       }
       open[at] = last;

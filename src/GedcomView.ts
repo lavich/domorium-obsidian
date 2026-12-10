@@ -15,6 +15,7 @@ import {
   goToDefinition,
   getRecordPreviewRuns,
   goToNextReference,
+  offsetToPosition,
   positionToOffset,
   renameReference,
   type DocumentLink,
@@ -64,7 +65,7 @@ import {
 } from "./editor/history";
 import { HistoryControls } from "./editor/historyControls";
 import { carryCursor } from "./editor/reload";
-import { LAYOUT_TAG } from "./desk/arrangement";
+import { arrangementEdit, LAYOUT_TAG, readArrangement, renameEdits, renamedWith, resetEdit, type Places } from "./desk/arrangement";
 import { recordEntries, type GedcomRecord } from "./editor/records";
 import { plural, t } from "./i18n";
 import { DESK_MODES, refreshesEditor, type GedcomSettings, type GraphDirection } from "./settingsData";
@@ -208,10 +209,16 @@ export class GedcomView extends TextFileView implements CardTab {
         for (const { title, icon, checked, run } of choices) {
           menu.addItem((item) => item.setTitle(title).setIcon(icon).setChecked(checked).onClick(run));
         }
-        const box = at.getBoundingClientRect();
-        menu.showAtPosition({ x: box.left, y: box.bottom }, at.ownerDocument);
+        if ("getBoundingClientRect" in at) {
+          const box = at.getBoundingClientRect();
+          menu.showAtPosition({ x: box.left, y: box.bottom }, at.ownerDocument);
+        } else {
+          menu.showAtPosition(at);
+        }
       },
       directionChosen: (direction) => this.host.directionChosen(direction),
+      arrange: (next) => this.arrange(next),
+      resetArrangement: () => this.resetArrangement(),
     });
     this.popovers = new PreviewPopovers({
       open: (target) => new HoverPopover(this.leaf, target),
@@ -755,7 +762,57 @@ export class GedcomView extends TextFileView implements CardTab {
   }
 
   renameReference(newName: string): boolean {
-    return renameReference(this.editor, this.language, newName);
+    const service = this.language.update(this.editor.state.doc);
+    const version = this.language.getVersion();
+    const at = offsetToPosition(this.editor.state.doc, this.editor.state.selection.main.head);
+    const prepared = service.prepareRename(at);
+    const current = readArrangement(service.getDocumentSymbols());
+    if (!current || !("ok" in prepared) || !prepared.ok) {
+      return renameReference(this.editor, this.language, newName);
+    }
+    const renamed = service.rename(at, newName, version);
+    if (!renamed.ok) {
+      return false;
+    }
+    const extra = renameEdits(this.editor.state.doc.toString(), current, prepared.placeholder, newName);
+    return applyWorkspaceEdit(this.editor, renamedWith(renamed.edit, extra), version);
+  }
+
+  /** Writes the arrangement as one step of the history, composed against the text as it stands now. */
+  arrange(next: Places): boolean {
+    const service = this.language.update(this.editor.state.doc);
+    const edit = arrangementEdit(
+      this.editor.state.doc.toString(),
+      this.language.getVersion(),
+      readArrangement(service.getDocumentSymbols()),
+      next,
+    );
+    return this.written(applyWorkspaceEdit(this.editor, edit, this.language.getVersion()));
+  }
+
+  resetArrangement(): boolean {
+    const service = this.language.update(this.editor.state.doc);
+    const current = readArrangement(service.getDocumentSymbols());
+    if (!current) {
+      return false;
+    }
+    const edit = resetEdit(this.editor.state.doc.toString(), this.language.getVersion(), current);
+    return this.written(applyWorkspaceEdit(this.editor, edit, this.language.getVersion()));
+  }
+
+  private written(applied: boolean): boolean {
+    if (!applied) {
+      new Notice(t("fileGraph.notSaved"));
+    }
+    return applied;
+  }
+
+  hasArrangement(): boolean {
+    return this.views.hasArrangement();
+  }
+
+  resetGraphArrangement(): void {
+    this.views.resetArrangement();
   }
 
   applyWorkspaceEdit(edit: WorkspaceEdit): boolean {

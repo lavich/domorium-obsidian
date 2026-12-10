@@ -131,6 +131,15 @@ export function placeOf(point: Point, origin: Point, direction: Direction): Plac
   return [x / UNIT, y / UNIT];
 }
 
+export function samePlaces(a: Places | null, b: Places | null): boolean {
+  if (!a || !b) {
+    return a === b;
+  }
+  const same = (x: ReadonlyMap<string, Place>, y: ReadonlyMap<string, Place>): boolean =>
+    x.size === y.size && [...x].every(([id, place]) => sameAs(y.get(id), place));
+  return same(a.cards, b.cards) && same(a.nodes, b.nodes);
+}
+
 const POSITION = (place: Place): string => `${tenth(place[0])} ${tenth(place[1])}`;
 const sameAs = (a: Place | undefined, b: Place): boolean => a !== undefined && POSITION(a) === POSITION(b);
 

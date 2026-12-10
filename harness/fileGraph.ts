@@ -1,10 +1,12 @@
+import { arrangementEdit, readArrangement, resetEdit } from "../src/desk/arrangement";
 import type { BranchScope } from "../src/desk/branchScope";
 import { fileTimelineOf, initialFocus } from "../src/desk/fileTimeline";
 import type { Direction } from "../src/desk/fileGraph";
-import { FileGraphBoard, type GraphView } from "../src/desk/fileGraphView";
+import { FileGraphBoard, type GraphSettings, type GraphView } from "../src/desk/fileGraphView";
 import { setLanguage } from "../src/i18n";
 import { CURIE, curieWithEvents, indexOf } from "../src/testing/curie";
 import { installObsidianDom } from "../src/testing/obsidianDom";
+import { TextTab } from "../src/testing/textTab";
 import { stubSetIcon } from "./icons";
 import { stubMenu } from "./menu";
 
@@ -41,6 +43,10 @@ declare global {
       mount(options: GraphOptions): number;
       calls: GraphCalls;
       board: FileGraphBoard | null;
+      /** The text of the file the graph writes its arrangement into. */
+      text(): string;
+      /** Changes the text as Source or the disk would, and shows the graph of it. */
+      setText(text: string): void;
     };
   }
 }
@@ -48,6 +54,8 @@ declare global {
 installObsidianDom();
 
 const calls: GraphCalls = { opened: [], views: [], scopes: [], directions: [] };
+let tab = new TextTab("");
+let shown: GraphSettings | null = null;
 
 function mount(options: GraphOptions): number {
   setLanguage(options.language ?? "en");
@@ -61,7 +69,8 @@ function mount(options: GraphOptions): number {
   calls.views = [];
   calls.scopes = [];
   calls.directions = [];
-  const index = indexOf(options.doc ?? (options.events ? curieWithEvents() : CURIE));
+  tab = new TextTab(options.doc ?? (options.events ? curieWithEvents() : CURIE));
+  const index = indexOf(tab.text);
   const started = performance.now();
   const focus = options.whole ? undefined : initialFocus(index, options.around);
   const parent = document.getElementById("graph");
@@ -85,16 +94,41 @@ function mount(options: GraphOptions): number {
       calls.directions.push(direction);
       board.setDirection(direction, true);
     },
+    arrange: (next) => written(arrangementEdit(tab.text, tab.version, readArrangement(tab.service().getDocumentSymbols()), next)),
+    resetArrangement: () => {
+      const current = readArrangement(tab.service().getDocumentSymbols());
+      return current !== null && written(resetEdit(tab.text, tab.version, current));
+    },
   });
-  board.show(fileTimelineOf(index), {
+  shown = {
     scope: { ...(focus === undefined ? {} : { focus }), ...options.scope },
     ...(options.around === undefined ? {} : { around: options.around }),
     ...(options.view === undefined ? {} : { view: options.view }),
     direction: options.direction ?? "TB",
-  });
+  };
+  board.show(fileTimelineOf(index), shown);
   board.resized();
   window.graph.board = board;
   return performance.now() - started;
 }
 
-window.graph = { mount, calls, board: null };
+function written(edit: Parameters<TextTab["apply"]>[0]): boolean {
+  const ok = tab.apply(edit);
+  if (ok && window.graph.board && shown) {
+    window.graph.board.show(fileTimelineOf(indexOf(tab.text)), shown);
+  }
+  return ok;
+}
+
+window.graph = {
+  mount,
+  calls,
+  board: null,
+  text: () => tab.text,
+  setText: (text) => {
+    tab.replace(text);
+    if (window.graph.board && shown) {
+      window.graph.board.show(fileTimelineOf(indexOf(tab.text)), shown);
+    }
+  },
+};
