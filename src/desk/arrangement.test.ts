@@ -106,7 +106,7 @@ describe("reading the layout record", () => {
 });
 
 describe("finding the record by its URI", () => {
-  const RENAMED_HEAD = [...HEAD7, "1 SCHMA", "2 TAG _DL https://domorium.com/gedcom/layout"];
+  const RENAMED_HEAD = [...HEAD7, "1 SCHMA", "2 TAG _DL https://domorium.com/gedcom/layout/v1"];
   const RENAMED = ["0 @X@ _DL", "1 _VERS 1", "1 _CARD @I1@", "2 _POS 3.3 -1.5"];
 
   it("reads a record under the tag the file maps to the URI", () => {
@@ -121,6 +121,16 @@ describe("finding the record by its URI", () => {
     const text = file(RENAMED_HEAD, ["0 _DL", "1 _VERS 1"], ["0 @DMR_LAYOUT@ _DMR_LAYOUT", "1 _VERS 1", "1 _CARD @I2@", "2 _POS 9 9"], RENAMED);
 
     expect(read(text)?.id).toBe("@X@");
+  });
+
+  it("does not find a record by the address without its version", () => {
+    const head = [...HEAD7, "1 SCHMA", "2 TAG _DL https://domorium.com/gedcom/layout"];
+
+    expect(read(file(head, RENAMED))).toBeNull();
+  });
+
+  it("declares the versioned address on a first write", () => {
+    expect(write(file(HEAD7), places({ "@I1@": [1, 1] }))).toContain("2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout/v1\n");
   });
 
   it("reads the plugin's own tag where no tag maps to the URI", () => {
@@ -149,13 +159,13 @@ describe("finding the record by its URI", () => {
     const text = write(file(RENAMED_HEAD), places({ "@I1@": [1, 1] }));
 
     expect(text).toContain("0 @DMR_LAYOUT@ _DMR_LAYOUT");
-    expect(text).toContain("2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout");
+    expect(text).toContain("2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout/v1");
   });
 
   it("restores a declaration that was deleted, on the next write", () => {
     const text = write(file(HEAD7, RECORD), places({ "@I1@": [1, 1], "@I2@": [0, 0] }, { "@F1@": [1.5, 0.5] }));
 
-    expect(text).toContain("1 SCHMA\n2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout");
+    expect(text).toContain("1 SCHMA\n2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout/v1");
     expect(problems(text)).toEqual(problems(file(HEAD7, RECORD)).filter((one) => !one.startsWith("VAL008")));
   });
 
@@ -250,7 +260,7 @@ describe("writing the record", () => {
   it("declares the tag in a new SCHMA at the end of HEAD of a 7.0 file", () => {
     const text = write(file(HEAD7), cards);
 
-    expect(text.split("\n").slice(0, 6)).toEqual([...HEAD7, "1 SCHMA", "2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout", "0 @I1@ INDI"].slice(0, 6));
+    expect(text.split("\n").slice(0, 6)).toEqual([...HEAD7, "1 SCHMA", "2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout/v1", "0 @I1@ INDI"].slice(0, 6));
     expect(text).toContain("0 @DMR_LAYOUT@ _DMR_LAYOUT");
   });
 
@@ -258,7 +268,7 @@ describe("writing the record", () => {
     const head = [...HEAD7, "1 SCHMA", "2 TAG _OTHER https://example.com/other", "1 SUBM @U1@"];
     const text = write(file(head), cards);
 
-    expect(text.split("\n").slice(3, 7)).toEqual(["1 SCHMA", "2 TAG _OTHER https://example.com/other", "2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout", "1 SUBM @U1@"]);
+    expect(text.split("\n").slice(3, 7)).toEqual(["1 SCHMA", "2 TAG _OTHER https://example.com/other", "2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout/v1", "1 SUBM @U1@"]);
   });
 
   it("leaves a declaration already there, whatever its URI", () => {

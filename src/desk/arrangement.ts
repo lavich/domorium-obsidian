@@ -3,7 +3,7 @@ import type { DocumentSymbol, Range, TextEdit, WorkspaceEdit } from "@domorium/l
 import { DEFAULT_OPTIONS, geometryOf, type Direction, type Point } from "./familyLayout/types";
 
 export const LAYOUT_TAG = "_DMR_LAYOUT";
-export const LAYOUT_URI = "https://domorium.com/gedcom/layout";
+export const LAYOUT_URI = "https://domorium.com/gedcom/layout/v1";
 const KNOWN_VERSION = "1";
 const STEP = 10;
 
