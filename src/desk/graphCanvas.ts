@@ -227,6 +227,7 @@ export class GraphCanvas {
     this.el = root.createDiv({ cls: "gedcom-fg-canvas" });
     this.input = new GraphInput({
       el: this.el,
+      mac: /Mac|iPhone|iPad/u.test(this.doc.defaultView?.navigator.platform ?? ""),
       transform: () => this.transform,
       apply: (at) => this.apply(at),
       stopGlide: () => this.stopGlide(),
@@ -1125,6 +1126,7 @@ export class GraphCanvas {
   }
 
   private setGroup(next: Set<string>): void {
+    const was = this.group.size;
     this.group = next;
     for (const [id, element] of this.cardOf) {
       element.classList.toggle("is-grouped", next.has(id));
@@ -1136,19 +1138,24 @@ export class GraphCanvas {
       clear.addEventListener("click", () => this.clearGroup());
       putIcon(clear, "x", this.options.setIcon && ((element, icon) => this.options.setIcon?.(element, icon)));
       this.groupEl.toggle(true);
+      this.announce(plural("fileGraph.selected", next.size));
     } else {
       this.groupEl.toggle(false);
+      if (was >= 2) {
+        this.announce(t("fileGraph.selectionCleared"));
+      }
     }
     this.host.grouped?.(next);
   }
 
-  private modifiedPress(event: PointerEvent): "card" | "marquee" | null {
+  private modifiedPress(event: PointerEvent): "card" | "marquee" | "group" | null {
     const target = event.target instanceof Element ? event.target : null;
     if (!target || this.host.movable?.() !== true || this.onControls(target) || target.closest("[data-branch], [data-node]")) {
       return null;
     }
-    if (this.personAt(target) !== null) {
-      return "card";
+    const id = this.personAt(target);
+    if (id !== null) {
+      return this.group.has(id) ? "group" : "card";
     }
     return event.shiftKey ? "marquee" : null;
   }

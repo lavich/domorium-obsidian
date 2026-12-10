@@ -218,6 +218,7 @@
   "fileGraph.resetArrangement": "Reset arrangement",
   "fileGraph.putNodeBack": "Put the node back between the spouses",
   "fileGraph.moved": "{name} moved",
+  "fileGraph.selectionCleared": "Selection cleared",
   "fileGraph.clearSelection": "Clear selection",
   "fileGraph.movedMany": {
     "one": "{count} card moved",

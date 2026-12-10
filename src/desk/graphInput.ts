@@ -32,7 +32,9 @@ export interface GraphInputHost {
   dropped(grab: Grab, dx: number, dy: number): void;
   cancelled(grab: Grab): void;
   /** What a press with Shift or Mod held selects instead of moving the graph: a card by a click, or cards by a marquee; null where nothing is selected this way. */
-  modified(event: PointerEvent): "card" | "marquee" | null;
+  modified(event: PointerEvent): "card" | "marquee" | "group" | null;
+  /** Whether Mod is the Command key, as on macOS, where Control and a click is a secondary click. */
+  readonly mac?: boolean;
   /** A modifier click on a card. */
   toggled(event: { target: EventTarget | null }): void;
   /** The marquee runs between two client points, and is drawn. */
@@ -54,7 +56,7 @@ export class GraphInput {
   private readonly down = new Map<number, { x: number; y: number }>();
   private drag: { id: number; x: number; y: number; vx: number; vy: number; moving: boolean } | null = null;
   private card: { id: number; grab: Grab; x: number; y: number; moving: boolean; dx: number; dy: number } | null = null;
-  private modal: { id: number; kind: "card" | "marquee"; x: number; y: number; moving: boolean; target: EventTarget | null } | null = null;
+  private modal: { id: number; kind: "card" | "marquee"; x: number; y: number; moving: boolean; target: EventTarget | null; grab: Grab | null } | null = null;
   private press: number | null = null;
   private pendingMenu: { clientX: number; clientY: number; target: EventTarget | null } | null = null;
   private abort: AbortController | null = null;
@@ -164,7 +166,8 @@ export class GraphInput {
       this.host.marqueeCancelled();
       return;
     }
-    if (event.key === "Escape" && down && this.over && this.host.escaped()) {
+    if (event.key === "Escape" && down && this.escapes(event) && this.host.escaped()) {
+      event.preventDefault();
       return;
     }
     if (event.key !== " ") {
@@ -184,6 +187,21 @@ export class GraphInput {
     }
     this.space = true;
     this.host.el.addClass("is-space");
+  }
+
+  /** Whether this Escape is the graph's: the pointer is over it or the focus is in it, and no field, menu or dialog has a claim on the key. */
+  private escapes(event: KeyboardEvent): boolean {
+    const el = this.host.el;
+    const target = event.target instanceof Element ? event.target : null;
+    if (target?.closest("input, textarea, select, [contenteditable]")) {
+      return false;
+    }
+    const doc = el.ownerDocument;
+    if (doc.querySelector(".menu, .modal-container, .gedcom-fg-pop.is-shown")) {
+      return false;
+    }
+    const focus = doc.activeElement;
+    return this.over || (focus !== null && el.contains(focus));
   }
 
   private cancelCard(): void {
@@ -287,10 +305,12 @@ export class GraphInput {
       return;
     }
     if (this.down.size === 1) {
-      const modified = event.button === 0 && event.pointerType !== "touch" && !this.space && (event.shiftKey || event.metaKey || event.ctrlKey);
+      const mod = this.host.mac === true ? event.metaKey : event.ctrlKey;
+      const modified = event.button === 0 && event.pointerType !== "touch" && !this.space && (event.shiftKey || mod);
       const kind = modified ? this.host.modified(event) : null;
       if (kind) {
-        this.modal = { id: event.pointerId, kind, x: event.clientX, y: event.clientY, moving: false, target: event.target };
+        const grab = kind === "group" ? this.host.grab(event) : null;
+        this.modal = { id: event.pointerId, kind: kind === "marquee" ? "marquee" : "card", x: event.clientX, y: event.clientY, moving: false, target: event.target, grab };
         return;
       }
       const pans = event.button === 1 || this.space;
@@ -331,14 +351,25 @@ export class GraphInput {
     }
     const modal = this.modal;
     if (modal && modal.id === event.pointerId) {
-      if (!modal.moving && Math.hypot(event.clientX - modal.x, event.clientY - modal.y) >= DRAG) {
-        modal.moving = true;
-        this.host.hideTip();
+      const far = Math.hypot(event.clientX - modal.x, event.clientY - modal.y) >= DRAG;
+      if (far && modal.grab) {
+        this.modal = null;
+        this.card = { id: modal.id, grab: modal.grab, x: modal.x, y: modal.y, moving: false, dx: 0, dy: 0 };
+      } else {
+        if (!modal.moving && far) {
+          modal.moving = true;
+          this.host.hideTip();
+          try {
+            this.host.el.setPointerCapture(event.pointerId);
+          } catch {
+            // A synthetic pointer cannot be captured, and needs no capture to select.
+          }
+        }
+        if (modal.moving && modal.kind === "marquee") {
+          this.host.marquee([modal.x, modal.y], [event.clientX, event.clientY]);
+        }
+        return;
       }
-      if (modal.moving && modal.kind === "marquee") {
-        this.host.marquee([modal.x, modal.y], [event.clientX, event.clientY]);
-      }
-      return;
     }
     const card = this.card;
     if (card && card.id === event.pointerId) {

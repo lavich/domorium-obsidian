@@ -236,6 +236,7 @@
   "fileGraph.resetArrangement": "Сбросить расстановку",
   "fileGraph.putNodeBack": "Вернуть узел между супругами",
   "fileGraph.moved": "{name}: карточка перемещена",
+  "fileGraph.selectionCleared": "Выделение снято",
   "fileGraph.clearSelection": "Снять выделение",
   "fileGraph.movedMany": {
     "one": "Перемещена {count} карточка",

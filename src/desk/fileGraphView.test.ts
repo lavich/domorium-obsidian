@@ -1848,12 +1848,12 @@ describe("moving cards", () => {
       click("@I2@", "shiftKey");
       expect(grouped()).toEqual(["@I2@"]);
       expect(count()).toBe("");
-      click("@I12@", "metaKey");
+      click("@I12@", "ctrlKey");
 
       expect(grouped()).toEqual(["@I12@", "@I2@"]);
       expect(count()).toContain("2 selected");
       expect(host.select).not.toHaveBeenCalled();
-      click("@I12@", "ctrlKey");
+      click("@I12@", "shiftKey");
       expect(grouped()).toEqual(["@I2@"]);
     });
 
@@ -1978,6 +1978,76 @@ describe("moving cards", () => {
       drag(card("@I2@"), 160 * k, 0);
       expect(record().get("@F3@")?.[0]).toBeCloseTo(was[0] + 1, 6);
       expect(record().get("@F3@")?.[1]).toBeCloseTo(was[1], 6);
+    });
+
+    it("says how many cards are selected, and when the selection is cleared", () => {
+      open();
+      click("@I2@", "shiftKey");
+      click("@I12@", "shiftKey");
+      expect(container.querySelector(".gedcom-fg-live")?.textContent).toBe("2 selected");
+      container.querySelector<HTMLElement>(".gedcom-fg-group button")?.click();
+
+      expect(container.querySelector(".gedcom-fg-live")?.textContent).toBe("Selection cleared");
+    });
+
+    it("drags the whole group from a selected card on a Shift press, and only the card from one that is not selected, keeping the selection", () => {
+      arrangedFirst();
+      click("@I2@", "shiftKey");
+      click("@I12@", "shiftKey");
+      const before = places();
+      const k = drawn.view()?.k ?? 1;
+      const target = card("@I12@");
+      pointer("pointerdown", target, { clientX: 500, clientY: 400, shiftKey: true });
+      pointer("pointermove", target, { buttons: 1, clientX: 500 + 80 * k, clientY: 400, shiftKey: true });
+      pointer("pointermove", target, { buttons: 1, clientX: 500 + 160 * k, clientY: 400, shiftKey: true });
+      pointer("pointerup", target, { clientX: 500 + 160 * k, clientY: 400, shiftKey: true });
+
+      const moved = places();
+      expect(host.arrange).toHaveBeenCalledOnce();
+      expect((moved["@I12@"]?.[0] ?? 0) - (before["@I12@"]?.[0] ?? 0)).toBeCloseTo(1, 6);
+      expect((moved["@I2@"]?.[0] ?? 0) - (before["@I2@"]?.[0] ?? 0)).toBeCloseTo(1, 6);
+      expect(grouped()).toEqual(["@I12@", "@I2@"]);
+
+      drag(card("@I9@"), 160 * k, 0);
+      const alone = places();
+      expect((alone["@I9@"]?.[0] ?? 0) - (moved["@I9@"]?.[0] ?? 0)).toBeCloseTo(1, 6);
+      expect(alone["@I2@"]).toEqual(moved["@I2@"]);
+      expect(alone["@I12@"]).toEqual(moved["@I12@"]);
+      expect(grouped()).toEqual(["@I12@", "@I2@"]);
+    });
+
+    it("moves the node of a family with one parent with that parent, where the node has a place", () => {
+      const text = [
+        "0 HEAD", "1 GEDC", "2 VERS 7.0",
+        "0 @A@ INDI", "1 NAME A /Z/", "1 FAMS @F1@",
+        "0 @C@ INDI", "1 NAME C /Z/", "1 FAMC @F1@",
+        "0 @F1@ FAM", "1 HUSB @A@", "1 CHIL @C@",
+        "0 @DMR_LAYOUT@ _DMR_LAYOUT", "1 _VERS 1", "1 _CARD @A@", "2 _POS 0 0", "1 _CARD @C@", "2 _POS 0 2", "1 _FAM @F1@", "2 _POS 2 1",
+        "0 TRLR", "",
+      ].join("\n");
+      open(text);
+      click("@A@", "shiftKey");
+      const k = drawn.view()?.k ?? 1;
+      drag(card("@A@"), 160 * k, 0);
+      const nodes = readArrangement(new GedcomLanguageService(tab.text).getDocumentSymbols())?.nodes;
+
+      expect(nodes?.get("@F1@")?.[0]).toBeCloseTo(3, 6);
+      expect(nodes?.get("@F1@")?.[1]).toBeCloseTo(1, 6);
+    });
+
+    it("says how many cards a burst of arrow keys moved once, when it is written", () => {
+      vi.useFakeTimers();
+      arrangedFirst();
+      click("@I2@", "shiftKey");
+      click("@I12@", "shiftKey");
+      const target = card("@I12@");
+      target?.focus();
+      key(target, "ArrowRight");
+      key(target, "ArrowRight");
+      expect(container.querySelector(".gedcom-fg-live")?.textContent).toBe("2 selected");
+      vi.advanceTimersByTime(800);
+
+      expect(container.querySelector(".gedcom-fg-live")?.textContent).toBe("2 cards moved");
     });
 
     it("puts every card back on Escape before the release, writing nothing", () => {

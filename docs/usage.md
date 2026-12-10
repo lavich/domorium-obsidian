@@ -239,15 +239,16 @@ opens a menu with **Reset arrangement**, which is also a command; it returns the
 graph to the automatic layout. Each move and each reset is one change of the
 file, and Undo takes it back.
 
-With a mouse or a pen you can arrange several cards together. Shift or Cmd/Ctrl and a
+With a mouse or a pen you can arrange several cards together. Shift or Command (Control outside macOS) and a
 click adds a card to the selection, or takes it out, without selecting its record
 or changing the record card; Shift and a drag from the background draws a rectangle, and
 the cards it touches join the selection. The selected cards are marked apart from the
 selected record, and while two or more are selected the graph says how many, with a
-control that clears them. Escape, a click on a card without a modifier, a click
+control that clears them. Escape (with the pointer over the graph or the focus in it), a click on a card without a modifier, a click
 on the background, turning the graph, choosing a branch and leaving the mode
-clear the selection. Dragging one selected card moves them all by the same offset,
-in tenths of a unit, so their distances are kept; a family node with a place of its
+clear the selection. Dragging one selected card, with Shift or Command held or not, moves them all by the same offset,
+in tenths of a unit, so their distances are kept; dragging a card that is not selected moves only that card and keeps
+the selection. A family node with a place of its
 own goes with them when all its spouses are selected, and Escape while you drag
 puts them all back. The arrow keys move the whole selection, and the move is one
 change of the file, undone by one Undo. Nothing is selected this way on a touch screen

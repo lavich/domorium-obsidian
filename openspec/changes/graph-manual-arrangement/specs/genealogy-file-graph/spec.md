@@ -88,27 +88,34 @@ GEDCOM tab is in Graph mode and its file holds an arrangement.
 In the graph of the whole file, with a mouse or a pen, the reader SHALL select several
 person cards at once, apart from the record the graph has selected:
 
-- Shift or Mod (Cmd on macOS, Ctrl elsewhere) and a click on a card SHALL add that card to
+- Shift or Mod (Command on macOS, Control elsewhere) and a click on a card SHALL add that card to
   the selection, or take it out if it is in it, and SHALL neither select its record nor
   change the record card;
 - a drag with Shift held that begins on the background SHALL draw a marquee, and every card
   it touches SHALL join the selection when it is released; Escape during the drag SHALL
   leave the selection as it was;
-- Escape, a plain click on a card — which selects its record as it does without this
-  requirement — and a click on the background SHALL clear the selection; so SHALL turning
+- Escape, while the pointer is over the graph or the focus is in it, SHALL clear the
+  selection, except where the key is a text field's or closes a menu or a dialog, which it
+  SHALL be left to; a plain click on a card — which selects its record as it does without
+  this requirement — and a click on the background SHALL clear it too; so SHALL turning
   the graph, choosing a branch, and the tab showing another mode or file.
 
 The selected cards SHALL be marked, distinctly from the selected record, and while two or
-more are selected the graph SHALL say how many, with a control that clears the selection.
+more are selected the graph SHALL say how many, and announce the count and its clearing to
+assistive technology, with a control that clears the selection.
 
-A drag that begins on a selected card SHALL move every selected card by one offset, a whole
+A drag that begins on a selected card, with or without Shift or Mod held, SHALL move every
+selected card by one offset, a whole
 number of tenths of a unit, so that the distances between them are kept exactly; the nodes
 and lines joined to them SHALL follow while they move, and Escape before the release SHALL
-put them all back and write nothing. A family node with a place of its own SHALL move with
+put them all back and write nothing. A drag that begins on a card that is not selected
+SHALL move that card alone and leave the selection as it is; with Shift or Mod held, a
+drag that begins on a card that is not selected SHALL do nothing. A family node with a place of its own SHALL move with
 them when all its spouses, or its lone parent, are selected. While a selected card has the
 keyboard focus, the arrow keys SHALL move every selected card as they move one. A group move
 SHALL be written as one change of the file and undone by one undo, and assistive technology
-SHALL be told how many cards were moved.
+SHALL be told how many cards were moved, once for a burst of arrow keys, when it is
+written.
 
 In a branch, where no card moves, and on a touch screen, nothing SHALL be selected this way.
 

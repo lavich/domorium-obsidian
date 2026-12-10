@@ -10,6 +10,7 @@ let view: { x: number; y: number; k: number };
 let grabbing: Grab | null;
 let fn: Record<"apply" | "dragged" | "dropped" | "cancelled" | "menu" | "hasMenu" | "grab" | "modified" | "toggled" | "marquee" | "marqueed" | "marqueeCancelled" | "escaped", ReturnType<typeof vi.fn>>;
 let input: GraphInput;
+let mac = false;
 
 const pointer = (type: string, target: Element, init: PointerEventInit = {}): void => {
   target.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 1, pointerType: "mouse", buttons: type === "pointerup" ? 0 : 1, ...init }));
@@ -48,6 +49,7 @@ beforeEach(() => {
   };
   const host: GraphInputHost = {
     el,
+    mac,
     transform: () => view,
     stopGlide: vi.fn(),
     zoomAt: vi.fn(),
@@ -233,14 +235,85 @@ describe("selecting several cards", () => {
     expect(input.swallows()).toBe(true);
   });
 
-  it("toggles on Mod as it does on Shift", () => {
+  it("toggles on Control, as Mod is there, and not on Command", () => {
     fn.modified.mockReturnValue("card");
     press(card, { shiftKey: false, metaKey: true });
     pointer("pointerup", card, { clientX: 10, clientY: 10 });
+    expect(fn.toggled).not.toHaveBeenCalled();
     press(card, { shiftKey: false, ctrlKey: true });
     pointer("pointerup", card, { clientX: 10, clientY: 10 });
 
-    expect(fn.toggled).toHaveBeenCalledTimes(2);
+    expect(fn.toggled).toHaveBeenCalledTimes(1);
+  });
+
+  it("toggles on Command on a Mac, where Control and a click is a secondary click", () => {
+    input.dispose();
+    mac = true;
+    input = new GraphInput({ el, mac, transform: () => view, stopGlide: vi.fn(), zoomAt: vi.fn(), panBy: vi.fn(), hideTip: vi.fn(), onControls: () => false, hovered: vi.fn(), left: vi.fn(), ...fn } as unknown as GraphInputHost);
+    input.listen();
+    fn.modified.mockReturnValue("card");
+    press(card, { shiftKey: false, ctrlKey: true });
+    pointer("pointerup", card, { clientX: 10, clientY: 10 });
+    expect(fn.toggled).not.toHaveBeenCalled();
+    press(card, { shiftKey: false, metaKey: true });
+    pointer("pointerup", card, { clientX: 10, clientY: 10 });
+
+    expect(fn.toggled).toHaveBeenCalledTimes(1);
+    mac = false;
+  });
+
+  it("drags the group from a selected card on a modifier press, and toggles it where it is not moved", () => {
+    grabbing = { id: "@I1@", node: false };
+    fn.modified.mockReturnValue("group");
+    press(card);
+    pointer("pointermove", card, { clientX: 60, clientY: 10 });
+    pointer("pointerup", card, { clientX: 60, clientY: 10 });
+    expect(fn.dropped).toHaveBeenCalledWith(grabbing, 50, 0);
+    expect(fn.toggled).not.toHaveBeenCalled();
+
+    press(card);
+    pointer("pointerup", card, { clientX: 10, clientY: 10 });
+    expect(fn.toggled).toHaveBeenCalledOnce();
+  });
+
+  it("is let go where the pointer is let go outside the graph, which captures it for a marquee", () => {
+    const capture = vi.fn();
+    el.setPointerCapture = capture;
+    fn.modified.mockReturnValue("marquee");
+    press(el);
+    pointer("pointermove", el, { clientX: 60, clientY: 50 });
+
+    expect(capture).toHaveBeenCalledWith(1);
+  });
+
+  it("leaves Escape to a field, to a menu and to the graph only where it is the graph's", () => {
+    fn.escaped.mockReturnValue(true);
+    const field = document.createElement("input");
+    el.append(field);
+    el.dispatchEvent(new PointerEvent("pointerenter"));
+    keys("keydown", "Escape", field);
+    expect(fn.escaped).not.toHaveBeenCalled();
+
+    const menu = document.createElement("div");
+    menu.className = "menu";
+    document.body.append(menu);
+    keys("keydown", "Escape");
+    expect(fn.escaped).not.toHaveBeenCalled();
+    menu.remove();
+
+    const event = keys("keydown", "Escape");
+    expect(fn.escaped).toHaveBeenCalledOnce();
+    expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("clears on Escape with the focus in the graph, though the pointer is elsewhere", () => {
+    fn.escaped.mockReturnValue(true);
+    const inside = document.createElement("button");
+    el.append(inside);
+    inside.focus();
+    keys("keydown", "Escape", inside);
+
+    expect(fn.escaped).toHaveBeenCalledOnce();
   });
 
   it("does not toggle a card that a modifier drag moved over", () => {

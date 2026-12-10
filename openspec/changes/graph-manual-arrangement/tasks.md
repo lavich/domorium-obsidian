@@ -1,4 +1,4 @@
-This change archives after `undo-redo-everywhere`, which lets a move be undone outside Source. The page at `https://domorium.com/gedcom/layout` is a separate PR in lavich/domorium, published before the release that writes the record. The rename workaround (5.3) is removed once lavich/domorium#594 ships.
+This change archives after `undo-redo-everywhere`, which lets a move be undone outside Source. The page at `https://domorium.com/gedcom/layout/v1` is a separate PR in lavich/domorium, published before the release that writes the record. The rename workaround (5.3) is removed once lavich/domorium#594 ships.
 
 ## 1. The record
 

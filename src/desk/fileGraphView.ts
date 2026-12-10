@@ -85,6 +85,7 @@ export class FileGraphBoard {
   private local: Places | null = null;
   private refused: { base: Places | null } | null = null;
   private burst: number | null = null;
+  private nudging: Grab | null = null;
   /** The cards selected apart from the record, kept by the canvas that draws them. */
   private group: ReadonlySet<string> = new Set();
 
@@ -436,21 +437,25 @@ export class FileGraphBoard {
     this.local = next;
     this.burst = view.setTimeout(() => this.flush(), NUDGE_WAIT);
     this.relayout(null);
+    this.nudging = grab;
+  }
+
+  /** Says what a keyboard burst moved, once it is written. */
+  private announceBurst(grab: Grab): void {
+    const model = this.model;
+    if (!model) {
+      return;
+    }
     if (!grab.node && this.group.size >= 2 && this.group.has(grab.id)) {
       this.announceMany(grab);
       return;
     }
-    const place = (grab.node ? next.nodes : next.cards).get(grab.id);
     const person = model.people.get(grab.id);
     const family = model.families.get(grab.id);
-    if (place) {
-      const name = person
-        ? personName(person.row)
-        : familyTitle(
-            (family?.spouses ?? []).flatMap((one) => model.people.get(one)?.row.name ?? []),
-          ) || grab.id;
-      this.canvas.announce(t("fileGraph.moved", { name }));
-    }
+    const name = person
+      ? personName(person.row)
+      : familyTitle((family?.spouses ?? []).flatMap((one) => model.people.get(one)?.row.name ?? [])) || grab.id;
+    this.canvas.announce(t("fileGraph.moved", { name }));
   }
 
   /** Writes a keyboard burst now, as a drop would, which an undo or the closing of the tab asks before it goes on. */
@@ -460,8 +465,13 @@ export class FileGraphBoard {
     }
     (this.root.ownerDocument.defaultView ?? window).clearTimeout(this.burst);
     this.burst = null;
+    const grab = this.nudging;
+    this.nudging = null;
     if (this.local) {
       this.commit(this.local);
+      if (grab) {
+        this.announceBurst(grab);
+      }
     }
   }
 
