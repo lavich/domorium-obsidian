@@ -64,6 +64,11 @@ the same arrangement without this plugin:
   `_CARD` of no person of the file SHALL be ignored. A family with no `_FAM` has its node
   where the reading program puts it; a `_FAM` gives the centre of its node.
 - A reading program SHALL leave a record whose `_VERS` it does not know as it is.
+- A later form that only adds tags, without changing what `_CARD`, `_FAM`, `_POS` and
+  the places mean, SHALL keep `_VERS 1`; a reading program SHALL skip a tag it does not
+  know, and a program that writes the record SHALL keep such a tag where it stands, as
+  this plugin does. A form that changes what an existing line means SHALL raise
+  `_VERS`.
 
 The declaration of the tag SHALL name `https://domorium.com/gedcom/layout`, where this
 form is described.
@@ -86,8 +91,11 @@ A layout record already in the file SHALL be rewritten in place, and the lines o
 card or node whose place has not changed SHALL be written as they were, so that a move
 changes only the lines of what moved and of the people added since the last write. A new record SHALL be written immediately before `0 TRLR`, or at the end of the
 file where it has no trailer. The record SHALL be written with the file's own line
-terminator. Lines of the record that are not `_VERS`, `_CARD`, `_FAM` or their
-`_POS` SHALL be kept as written, after the lines the plugin writes. Where the file has
+terminator. A line the plugin does not know SHALL be kept as written where it belongs: a
+line of the record itself, with its substructures, after the lines the plugin writes,
+and a substructure of a `_CARD` or `_FAM` under that `_CARD` or `_FAM`, after its
+`_POS`, moving and going with it — removed when the plugin removes that `_CARD` or
+`_FAM`. Where the file has
 more than one layout record, the first SHALL be read and written and the others SHALL
 be left as they are.
 
@@ -123,6 +131,10 @@ change no line outside the record and its declaration.
 #### Scenario: A line the plugin does not know
 - **WHEN** a layout record holds `1 _NAME Mother's side` and the reader moves a card
 - **THEN** the record still holds `1 _NAME Mother's side`, after the cards and nodes
+
+#### Scenario: A line under a card the plugin does not know
+- **WHEN** Irène's `_CARD` holds `2 _COLR #c33` after its `_POS`, and the reader moves Irène's card and then Pierre's
+- **THEN** `2 _COLR #c33` is still under Irène's `_CARD`, right after its `_POS`, and only the two `_POS` lines changed
 
 ### Requirement: The first move keeps the whole picture
 

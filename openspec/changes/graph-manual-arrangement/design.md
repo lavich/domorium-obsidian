@@ -59,7 +59,7 @@ Every later write also writes each card the arranged layout placed itself, at it
 
 `src/desk/arrangement.ts`, pure and without DOM:
 
-- `readArrangement(text, symbols)` finds the first `_DMR_LAYOUT` record among the document's top-level symbols and reads its lines: `_VERS` (a record of another version is returned as foreign and never written), each `_CARD` and `_FAM` with its `_POS`, and the line ranges of each, keeping unknown lines.
+- `readArrangement(text, symbols)` finds the first `_DMR_LAYOUT` record among the document's top-level symbols and reads its lines: `_VERS` (a record of another version is returned as foreign and never written), each `_CARD` and `_FAM` with its `_POS`, and the line ranges of each, keeping unknown lines: those of the record with the record, and those under a `_CARD` or `_FAM` with that element, so that an edit rewrites only a `_POS` line, inserts a new element with no extra lines, and removes an element together with whatever stands under it.
 - `arrangementEdit(text, current, next, eol)` composes a `WorkspaceEdit`: for an existing record, one text edit per card whose `_POS` text changed, one insertion per new card at its place in the file's order of people, and removals for cards of people gone; for a new record, one insertion before `0 TRLR` or at the end, and in a file whose `GEDC.VERS` starts with `7`, a `2 TAG` line at the end of `HEAD.SCHMA` or `1 SCHMA` with it at the end of `HEAD`. Numbers have at most one decimal and never `-0`. The line terminator is the document's.
 - `resetEdit(text, current)` removes the record, its declaration where no other layout record remains, and an emptied `SCHMA`.
 - `renameEdits(current, from, to)` returns the edits that rewrite the `_CARD` or `_FAM` naming `from`.
