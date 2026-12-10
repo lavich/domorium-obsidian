@@ -6,6 +6,7 @@ const WHEEL_STEP = 1.12;
 const TRACKPAD_DELTA = 40;
 const GESTURE_GAP = 150;
 const LONG_PRESS = 500;
+const CLICK_WAIT = 400;
 
 /** What a press grabbed: a person's card or a family's node. */
 export interface Grab {
@@ -102,6 +103,21 @@ export class GraphInput {
     this.clearPress();
   }
 
+  /** The click a lifted finger sends lands under the finger, where the menu would be, so the menu waits for it. */
+  private openAfterClick(menu: { clientX: number; clientY: number; target: EventTarget | null }): void {
+    const view = this.host.el.ownerDocument.defaultView ?? window;
+    let waiting: number | null = null;
+    const open = (): void => {
+      if (waiting !== null) {
+        view.clearTimeout(waiting);
+        waiting = null;
+        this.host.menu(menu);
+      }
+    };
+    waiting = view.setTimeout(open, CLICK_WAIT);
+    this.host.el.addEventListener("click", () => view.setTimeout(open, 0), { once: true, capture: true, signal: this.abort?.signal });
+  }
+
   private contextMenu(event: MouseEvent): void {
     if (this.host.onControls(event.target)) {
       return;
@@ -172,7 +188,7 @@ export class GraphInput {
     if (menu) {
       this.swallow = true;
       if (!cancelled) {
-        this.host.menu(menu);
+        this.openAfterClick(menu);
       }
     }
     const card = this.card;

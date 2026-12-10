@@ -931,6 +931,36 @@ test.describe("moving cards on a phone", () => {
   });
 });
 
+test.describe("the menu of a long press on a phone", () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+  test("opens when the finger is lifted and chooses nothing, then resets from a tap on its item", async ({ page }) => {
+    await mountGraph(page, { phone: true, around: "@I1@" });
+    const touch = await page.context().newCDPSession(page);
+    const at = await centreOf(page, '[data-card="@I1@"] .gedcom-fg-card-bg');
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at.x, y: at.y, id: 1 }] });
+    for (const step of [0.3, 0.6, 1]) {
+      await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x: at.x, y: at.y + 50 * step, id: 1 }] });
+    }
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    await expect.poll(() => text(page)).toContain("_DMR_LAYOUT");
+    const arranged = await text(page);
+
+    const card = await centreOf(page, '[data-card="@I1@"] .gedcom-fg-card-bg');
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: card.x, y: card.y, id: 1 }] });
+    await page.waitForTimeout(650);
+    await expect(page.locator(".harness-menu")).toHaveCount(0);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+    await expect(page.locator(".harness-menu .menu-item", { hasText: "Reset arrangement" })).toBeVisible();
+    await page.waitForTimeout(400);
+    expect(await text(page)).toBe(arranged);
+    expect(await opened(page)).toEqual([]);
+    await page.locator(".harness-menu .menu-item", { hasText: "Reset arrangement" }).tap();
+    await expect.poll(() => text(page)).not.toContain("_DMR_LAYOUT");
+  });
+});
+
 test.describe("the graph of a file of 10 000 people", () => {
   for (const [name, doc] of [
     ["generated", () => generated(10_000)],

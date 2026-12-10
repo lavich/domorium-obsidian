@@ -235,10 +235,24 @@ describe("the menu", () => {
     vi.advanceTimersByTime(600);
     expect(fn.menu).not.toHaveBeenCalled();
     pointer("pointerup", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+    expect(fn.menu).not.toHaveBeenCalled();
+    card.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    vi.advanceTimersByTime(1);
 
     expect(fn.menu).toHaveBeenCalledOnce();
     expect(fn.menu).toHaveBeenCalledWith(expect.objectContaining({ clientX: 10, clientY: 10, target: card }));
     expect(input.swallows()).toBe(true);
+  });
+
+  it("opens the menu after a wait where no click follows the lift", () => {
+    pointer("pointerdown", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+    vi.advanceTimersByTime(600);
+    pointer("pointerup", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+    vi.advanceTimersByTime(300);
+    expect(fn.menu).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(200);
+
+    expect(fn.menu).toHaveBeenCalledOnce();
   });
 
   it("opens once where the browser's own context menu follows a long press, and not before the lift", () => {
@@ -249,6 +263,7 @@ describe("the menu", () => {
     expect(native.defaultPrevented).toBe(true);
     expect(fn.menu).not.toHaveBeenCalled();
     pointer("pointerup", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+    vi.advanceTimersByTime(500);
 
     expect(fn.menu).toHaveBeenCalledOnce();
   });
@@ -258,6 +273,7 @@ describe("the menu", () => {
     card.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
     expect(fn.menu).not.toHaveBeenCalled();
     pointer("pointerup", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+    vi.advanceTimersByTime(500);
 
     expect(fn.menu).toHaveBeenCalledOnce();
   });
