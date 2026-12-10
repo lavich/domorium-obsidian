@@ -48,4 +48,4 @@ This change archives after `undo-redo-everywhere`, which lets a move be undone o
 
 ## 7. Gate
 
-- [ ] 7.1 Run `npm run openspec:validate`, `npm run check` and `npm run test:browser`; build the harness and check the graph at desktop and phone width from a temporary Playwright script, then delete it. Name in the PR what still needs a look in Obsidian on the demo vault and on a phone. Verify by all three commands exiting 0
+- [x] 7.1 Run `npm run openspec:validate`, `npm run check` and `npm run test:browser`; build the harness and check the graph at desktop and phone width from a temporary Playwright script, then delete it. Name in the PR what still needs a look in Obsidian on the demo vault and on a phone. Verify by all three commands exiting 0
