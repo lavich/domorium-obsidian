@@ -895,6 +895,124 @@ test.describe("the graph of a file on a phone", () => {
   });
 });
 
+test.describe("selecting several cards in the graph of a file", () => {
+  test.beforeEach(async ({ page }) => {
+    await page.setViewportSize({ width: 1400, height: 900 });
+  });
+
+  const grouped = (page: Page) => page.locator(".gedcom-fg-person.is-grouped");
+
+  async function click(page: Page, xref: string, modifiers: ("Shift" | "ControlOrMeta")[]): Promise<void> {
+    await card(page, xref).click({ modifiers, position: { x: 8, y: 8 } });
+  }
+
+  test("adds cards on Shift and on Mod and a click, and opens no record", async ({ page }) => {
+    await mountGraph(page);
+    await click(page, "@I2@", ["Shift"]);
+    await click(page, "@I12@", ["ControlOrMeta"]);
+
+    await expect(grouped(page)).toHaveCount(2);
+    await expect(page.locator(".gedcom-fg-group")).toContainText("2 selected");
+    expect(await opened(page)).toEqual([]);
+    await click(page, "@I12@", ["Shift"]);
+    await expect(grouped(page)).toHaveCount(1);
+    await card(page, "@I9@").click();
+    await expect(grouped(page)).toHaveCount(0);
+    expect(await opened(page)).toEqual(["@I9@"]);
+  });
+
+  test("draws a marquee with Shift from the background and selects the cards it touches", async ({ page }) => {
+    await mountGraph(page);
+    const canvas = await page.locator(".gedcom-fg-canvas").boundingBox();
+    const marie = await body(page, "@I1@").boundingBox();
+    const pierre = await body(page, "@I2@").boundingBox();
+    const from = { x: (pierre?.x ?? 0) - 12, y: (pierre?.y ?? 0) - 12 };
+    const to = { x: (marie?.x ?? 0) + (marie?.width ?? 0) + 12, y: (marie?.y ?? 0) + (marie?.height ?? 0) + 12 };
+    expect(from.x).toBeGreaterThan(canvas?.x ?? 0);
+    const view = await page.evaluate(() => window.graph.board?.view());
+    await page.keyboard.down("Shift");
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 6 });
+    await expect(page.locator(".gedcom-fg-marquee")).toBeVisible();
+    await page.mouse.up();
+    await page.keyboard.up("Shift");
+
+    await expect(grouped(page)).toHaveCount(2);
+    await expect(page.locator('.gedcom-fg-person.is-grouped[data-p="@I1@"], .gedcom-fg-person.is-grouped[data-p="@I2@"]')).toHaveCount(2);
+    expect(await page.evaluate(() => window.graph.board?.view())).toEqual(view);
+    expect(await text(page)).not.toContain("_DMR_LAYOUT");
+  });
+
+  test("moves the group by one offset, writes only its cards, and one undo puts all back", async ({ page }) => {
+    await mountGraph(page);
+    const k = await zoom(page);
+    await dragFrom(page, await centreOf(page, '[data-card="@I9@"] .gedcom-fg-card-bg'), { x: 30, y: 0 });
+    await expect.poll(() => text(page)).toContain("_DMR_LAYOUT");
+    const arranged = await text(page);
+    const before = await boxes(page, PEOPLE);
+    await click(page, "@I2@", ["Shift"]);
+    await click(page, "@I12@", ["Shift"]);
+    await click(page, "@I9@", ["Shift"]);
+    await dragFrom(page, await centreOf(page, '[data-card="@I12@"] .gedcom-fg-card-bg'), { x: 140, y: 60 });
+
+    const after = await boxes(page, PEOPLE);
+    for (const xref of ["@I2@", "@I12@", "@I9@"]) {
+      expect(Math.abs((after.get(xref)?.x ?? 0) - (before.get(xref)?.x ?? 0) - 140), xref).toBeLessThan(8 * k + 1);
+      expect(Math.abs((after.get(xref)?.y ?? 0) - (before.get(xref)?.y ?? 0) - 60), xref).toBeLessThan(8 * k + 1);
+    }
+    for (const xref of ["@I1@", "@I17@", "@I8@"]) {
+      expect(Math.abs((after.get(xref)?.x ?? NaN) - (before.get(xref)?.x ?? NaN)), xref).toBeLessThan(1);
+    }
+    const changed = (await text(page)).split("\n").filter((line, at) => line !== arranged.split("\n")[at]);
+    expect(changed).toHaveLength(3);
+    await expect(page.locator(".gedcom-fg-live")).toHaveText("3 cards moved");
+    await expect(grouped(page)).toHaveCount(3);
+
+    await page.evaluate(() => window.graph.undo());
+    expect(await text(page)).toBe(arranged);
+  });
+
+  test("puts the whole group back on Escape during the drag", async ({ page }) => {
+    await mountGraph(page);
+    const original = await text(page);
+    const before = await boxes(page, PEOPLE);
+    await click(page, "@I2@", ["Shift"]);
+    await click(page, "@I12@", ["Shift"]);
+    const at = await centreOf(page, '[data-card="@I12@"] .gedcom-fg-card-bg');
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 150, at.y + 40, { steps: 5 });
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+
+    const after = await boxes(page, PEOPLE);
+    for (const xref of PEOPLE) {
+      expect(Math.abs((after.get(xref)?.x ?? NaN) - (before.get(xref)?.x ?? NaN)), xref).toBeLessThan(2);
+    }
+    expect(await text(page)).toBe(original);
+    await expect(grouped(page)).toHaveCount(2);
+  });
+
+  test("moves the group by the arrow keys, written once", async ({ page }) => {
+    await mountGraph(page);
+    await click(page, "@I2@", ["Shift"]);
+    await click(page, "@I12@", ["Shift"]);
+    const before = await boxes(page, ["@I2@", "@I12@", "@I1@"]);
+    const k = await zoom(page);
+    await card(page, "@I12@").focus();
+    for (let at = 0; at < 10; at += 1) {
+      await page.keyboard.press("ArrowRight");
+    }
+    await expect.poll(() => text(page)).toContain("_DMR_LAYOUT");
+    await expect(page.locator(".gedcom-fg-live")).toHaveText("2 cards moved");
+    const after = await boxes(page, ["@I2@", "@I12@", "@I1@"]);
+    expect(Math.abs((after.get("@I2@")?.x ?? 0) - (before.get("@I2@")?.x ?? 0) - 160 * k)).toBeLessThan(8 * k + 2);
+    expect(Math.abs((after.get("@I12@")?.x ?? 0) - (before.get("@I12@")?.x ?? 0) - 160 * k)).toBeLessThan(8 * k + 2);
+    expect(Math.abs((after.get("@I1@")?.x ?? 0) - (before.get("@I1@")?.x ?? 0))).toBeLessThan(8 * k + 1);
+  });
+});
+
 test.describe("moving cards on a phone", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
@@ -906,6 +1024,12 @@ test.describe("moving cards on a phone", () => {
     }
     await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
   }
+
+  test("selects nothing with a modifier on a touch, where one finger still moves a card", async ({ page }) => {
+    await mountGraph(page, { phone: true, around: "@I1@" });
+    await card(page, "@I1@").tap();
+    await expect(page.locator(".gedcom-fg-person.is-grouped")).toHaveCount(0);
+  });
 
   test("moves a card with one finger on it, and the graph with one finger on the background", async ({ page }) => {
     await mountGraph(page, { phone: true, around: "@I1@" });
