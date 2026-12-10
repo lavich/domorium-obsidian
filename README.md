@@ -32,7 +32,7 @@ adapted per editor.
   records, sorted and filtered.
 - **Record card** — the selected record as a tree of its own lines, in the
   file's order and in your language. Values are edited in place, lines are added,
-  removed and dragged, and every change is one undo in Source.
+  removed and dragged, and every change is one undo, from any mode or the card.
 
 ![The timeline of the Curie family, each life a bar, with lines from Marie Skłodowska-Curie's parents to her and from her to her daughters](images/timeline.png)
 

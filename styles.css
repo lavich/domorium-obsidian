@@ -20,6 +20,20 @@
   background-color: var(--background-modifier-hover);
 }
 
+.view-action.gedcom-history-action + .view-action:not(.gedcom-history-action) {
+  margin-inline-start: var(--size-2-2);
+}
+
+.view-action.gedcom-history-action.is-disabled {
+  opacity: var(--icon-muted, 0.5);
+  cursor: default;
+  background-color: transparent;
+}
+
+.gedcom-gedcom-view:focus:not(:focus-visible) {
+  outline: none;
+}
+
 .gedcom-gedcom-view,
 .gedcom-gedcom-views,
 .gedcom-views-root {

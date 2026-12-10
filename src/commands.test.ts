@@ -37,6 +37,10 @@ function view(overrides: Partial<CommandView> = {}): CommandView {
     showMode: vi.fn(),
     toggleMode: vi.fn(),
     genealogyInterface: () => true,
+    canUndo: () => false,
+    canRedo: () => false,
+    undo: vi.fn(() => true),
+    redo: vi.fn(() => true),
     ...overrides,
   };
 }
@@ -412,6 +416,36 @@ describe("what a command offers in Graph and Timeline", () => {
   it("offers a link to the record selected in a view, and none with nobody selected", () => {
     expect(command("copy-gedcom-record-link").isAvailable(timeline)).toBe(true);
     expect(command("copy-gedcom-record-link").isAvailable(view({ ...timeline, recordAtCursor: () => undefined }))).toBe(false);
+  });
+});
+
+describe("undoing and redoing a change to the file", () => {
+  it("is offered only while the tab has something to undo or to redo", () => {
+    expect(command("undo-gedcom-change").isAvailable(view())).toBe(false);
+    expect(command("redo-gedcom-change").isAvailable(view())).toBe(false);
+    expect(command("undo-gedcom-change").isAvailable(view({ canUndo: () => true }))).toBe(true);
+    expect(command("redo-gedcom-change").isAvailable(view({ canRedo: () => true }))).toBe(true);
+  });
+
+  it("undoes and redoes in the tab, from the card too, with no key and out of the tab's menu", () => {
+    const undo = vi.fn(() => true);
+    const redo = vi.fn(() => true);
+    const tab = view({ canUndo: () => true, canRedo: () => true, undo, redo });
+    command("undo-gedcom-change").run(host().host, tab);
+    command("redo-gedcom-change").run(host().host, tab);
+
+    expect(undo).toHaveBeenCalledOnce();
+    expect(redo).toHaveBeenCalledOnce();
+    for (const id of ["undo-gedcom-change", "redo-gedcom-change"]) {
+      expect(command(id)).toMatchObject({ fromCard: true, menu: false });
+      expect(command(id).hotkeys).toBeUndefined();
+    }
+  });
+
+  it("is named in the palette, in English and in Russian", () => {
+    expect(t(command("undo-gedcom-change").name)).toBe("Undo the last change to the file");
+    setLanguage("ru");
+    expect(t(command("redo-gedcom-change").name)).toBe("Повторить последнее изменение файла");
   });
 });
 

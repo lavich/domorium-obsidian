@@ -200,7 +200,9 @@ export default class GedcomPlugin
         name: t(command.name),
         hotkeys: command.hotkeys?.(Platform.isMacOS),
         checkCallback: (checking) => {
-          const view = this.app.workspace.getActiveViewOfType(GedcomView);
+          const view =
+            this.app.workspace.getActiveViewOfType(GedcomView) ??
+            (command.fromCard && this.app.workspace.getActiveViewOfType(RecordCardView) ? this.followedView : null);
           if (!view || !command.isAvailable(view)) {
             return false;
           }

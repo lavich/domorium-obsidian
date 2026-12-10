@@ -21,8 +21,28 @@ test.describe("the mode buttons of the tab header", () => {
     for (const gap of gaps.slice(1)) {
       expect(gap ?? 0).toBeGreaterThan(1);
     }
-    const first = await page.locator(".gedcom-mode-action").first().evaluate((button) => getComputedStyle(button).marginInlineStart);
+    const first = await page.locator('[aria-label="Undo"]').evaluate((button) => getComputedStyle(button).marginInlineStart);
     expect(first).toBe("0px");
+  });
+
+  test("follow Undo and Redo, spaced from them", async ({ page }) => {
+    const labels = await page.locator(".view-actions .view-action").evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
+    expect(labels.slice(0, 6)).toEqual(["Undo", "Redo", "Graph", "Timeline", "List", "Source"]);
+    const gap = await page.evaluate(
+      () => document.getElementById("show-graph")!.getBoundingClientRect().left - document.querySelector('[aria-label="Redo"]')!.getBoundingClientRect().right,
+    );
+
+    expect(gap).toBeGreaterThan(1);
+  });
+
+  test("show Undo and Redo dimmed while there is nothing to undo or redo", async ({ page }) => {
+    const undo = page.locator('[aria-label="Undo"]');
+    const opacity = () => undo.evaluate((button) => getComputedStyle(button).opacity);
+
+    await expect(undo).toHaveAttribute("aria-disabled", "true");
+    expect(Number(await opacity())).toBeLessThan(1);
+    await undo.evaluate((button) => button.classList.remove("is-disabled"));
+    expect(await opacity()).toBe("1");
   });
 
   test("are spaced from the action that follows them", async ({ page }) => {

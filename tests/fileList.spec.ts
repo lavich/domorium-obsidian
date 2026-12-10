@@ -378,7 +378,7 @@ test.describe("the list on a wide tab", () => {
   test("lists the header buttons of the stand-in tab as Graph, Timeline, List, Source", async ({ page }) => {
     await mountList(page);
 
-    expect(await page.locator("#bar button").evaluateAll((all) => all.map((button) => button.getAttribute("aria-label")).slice(0, 4))).toEqual([
+    expect(await page.locator("#bar .gedcom-mode-action").evaluateAll((all) => all.map((button) => button.getAttribute("aria-label")))).toEqual([
       "Graph", "Timeline", "List", "Source",
     ]);
   });

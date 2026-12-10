@@ -9,6 +9,8 @@ import { CURIE, curieWithEvents, curieWithPlan, indexOf } from "../src/testing/c
 import { installObsidianDom } from "../src/testing/obsidianDom";
 import { stubSetIcon } from "./icons";
 import { stubMenu } from "./menu";
+import { HistoryControls } from "../src/editor/historyControls";
+import { addActionTo } from "./viewActions";
 
 type Mode = ViewKind | "source";
 
@@ -167,6 +169,11 @@ function mount(options: TabOptions): void {
 const wire = (id: string, run: () => void): void => {
   element(id).addEventListener("click", run);
 };
+
+new HistoryControls(addActionTo(element("tab-actions")), document.body.createDiv(), {
+  undo: () => undefined,
+  redo: () => undefined,
+}).sync(false, false);
 
 wire("show-graph", () => showMode("graph"));
 wire("show-timeline", () => showMode("timeline"));
