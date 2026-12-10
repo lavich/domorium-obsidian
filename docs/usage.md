@@ -201,14 +201,15 @@ foster links, several marriages and unknown parents included, though the graph
 draws every link alike — before any card is placed, and a person who belongs to
 several families stays one card. Pointing at a person
 lights their whole branch, as the timeline does; pointing at a node shows the
-marriage and the number of children. Drag or scroll with two fingers to move,
-use the wheel or pinch to zoom, and **Fit** to see the whole scope; far out the
+marriage and the number of children. Drag the background, scroll with two
+fingers, hold the middle button or hold Space and drag to move the graph — in a
+branch a drag on a card moves it too — use the wheel or pinch to zoom, and **Fit** to see the whole scope; far out the
 cards are drawn without names. The search, **Branch** and the 500-person rule
 work as in the timeline. Choosing a branch, or returning to the whole file, moves
 the cards that stay to their new places as the view glides, fading the others in or
 out and bringing the lines back once the cards have arrived; with reduced motion, or
 where more than 400 cards are drawn, the change is immediate. A card selects the person, a node the family, and every
-card and node can be reached and activated from the keyboard.
+card and node can be reached from the keyboard, and activated with Enter or with Space, which acts when it is released and not when a drag with it held moved the graph.
 
 The **Direction** button after **Fit** turns the graph: its menu offers **Top to
 bottom**, **Bottom to top**, **Left to right** and **Right to left**, the oldest
@@ -223,6 +224,60 @@ shown at once, centred on it. Cards keep their size and
 stay upright; where the graph runs sideways, a husband stands above his wife. A
 graph that was not on screen, in a tab in another mode or after a restart, opens
 in the new direction as a graph shown for the first time.
+
+### Arranging the graph
+
+In the graph of the whole file, drag a card — with the mouse, a pen or one finger — to
+put it where you want, in any generation or between two; only that card moves, and
+its family's node and lines follow it. A drag on a family's node moves the node
+alone, and its menu, opened by a secondary click or a long press, has **Put the
+node back between the spouses**. Escape puts a card back while you are dragging
+it. With a card or a node focused, the arrow keys move it by a tenth of the space between
+neighbours, and Shift with an arrow by a whole one; a burst of keys is written
+once, after a short pause. A secondary click or a long press on the background
+opens a menu with **Reset arrangement**, which is also a command; it returns the
+graph to the automatic layout. Each move and each reset is one change of the
+file, and Undo takes it back.
+
+With a mouse or a pen you can arrange several cards together. Shift or Command (Control outside macOS) and a
+click adds a card to the selection, or takes it out, without selecting its record
+or changing the record card; Shift and a drag from the background draws a rectangle, and
+the cards it touches join the selection. The selected cards are marked apart from the
+selected record, and while two or more are selected the graph says how many, with a
+control that clears them. Escape (with the pointer over the graph or the focus in it), a click on a card without a modifier, a click
+on the background, turning the graph, choosing a branch and leaving the mode
+clear the selection. Dragging one selected card, with Shift or Command held or not, moves them all by the same offset,
+in tenths of a unit, so their distances are kept; dragging a card that is not selected moves only that card and keeps
+the selection. A family node with a place of its
+own goes with them when all its spouses are selected, and Escape while you drag
+puts them all back. The arrow keys move the whole selection, and the move is one
+change of the file, undone by one Undo. Nothing is selected this way on a touch screen
+or in a branch.
+
+The arrangement is kept in the GEDCOM file, in one record of its own written
+before the trailer:
+
+```
+0 @DMR_LAYOUT@ _DMR_LAYOUT
+1 _VERS 1
+1 _CARD @I12@
+2 _POS 3.3 -1.5
+1 _FAM @F3@
+2 _POS 1.5 0.5
+```
+
+The first move writes the place of every card as the graph shows it, so nothing
+else moves; a `_FAM` is written only for a node you moved. `x` runs along the
+generations and `y` across them, both in one unit — a card and the gap to its
+neighbour — written to a tenth, from an origin the first move fixes at the
+centre of the card the graph was laid out around. The direction of the graph is
+not written; where the graph runs from left to right or from right to left, the `y` unit is drawn a
+card's width and the gap between generations long (208 px) so the generations stand as far apart as in the automatic layout, and the `x` unit stays 160 px. A program that draws cards of any size can draw the same
+arrangement by multiplying both numbers by one coefficient of its own; in a
+GEDCOM 7.0 file the tag is declared in `HEAD.SCHMA`. A person added to the file
+later stands beside their spouse or near their parents until you move a card.
+The record is not offered as a record: it is not in the list, in **Go to record**
+or in link suggestions, and the cursor on its lines selects nothing.
 
 ## What a tab remembers
 

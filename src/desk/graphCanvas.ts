@@ -1,10 +1,11 @@
 import { plural, t } from "../i18n";
 import { GRAPH_DIRECTIONS } from "../settingsData";
-import { cardShape, nameMeasure, svg } from "./cardRender";
+import { cardShape, nameMeasure, polyline, svg } from "./cardRender";
 import { DIRECTION_ICONS, floatingDock, HoverDelay, placeInside, prefersReducedMotion, putIcon, zoomControls, type MenuChoice } from "./dom";
-import type { Direction, FileGraphLayout, GraphCard, Point } from "./fileGraph";
+import { screenUnits } from "./arrangement";
+import type { Direction, FileGraphLayout, GraphCard, GraphLine, GraphNode, Point } from "./fileGraph";
 import { beginMotion, MOVE, runMotion, type Motion } from "./graphMotion";
-import { GraphInput } from "./graphInput";
+import { GraphInput, type Grab } from "./graphInput";
 import { buildItems, type Item } from "./sceneItems";
 
 export { polyline, fitText } from "./cardRender";
@@ -66,6 +67,17 @@ export interface GraphCanvasHost {
   activateFamily(id: string): void;
   branch?(id: string): void;
   viewChanged(view: GraphView): void;
+  /** Whether a card or a node can be moved; not in a branch, and not in a file whose record is of another version. */
+  movable?(): boolean;
+  /** The nodes and lines of the grabbed one's families as they run with it at `centre`, in the layout's coordinates. */
+  preview?(grab: Grab, centre: Point): { nodes: GraphNode[]; lines: GraphLine[] } | null;
+  moved?(grab: Grab, centre: Point): void;
+  /** An arrow key moved the grabbed one by this much in the layout's coordinates. */
+  nudged?(grab: Grab, dx: number, dy: number): void;
+  /** The cards selected apart from the record, as they stand now. */
+  grouped?(ids: ReadonlySet<string>): void;
+  /** What a secondary click or a long press on a node, or on the background where `grab` is null, offers. */
+  choices?(grab: Grab | null): MenuChoice[];
 }
 
 /** How the view is first set once the canvas has a size: as saved, as a new view opens, or on a card. */
@@ -82,7 +94,7 @@ export interface GraphCanvasOptions {
   /** Obsidian's; where none is handed in, the buttons carry a sign. */
   setIcon?(element: HTMLElement, icon: string): void;
   /** Opens a menu of `choices` under `at`; where none is handed in, the Direction button does nothing. */
-  menu?(choices: MenuChoice[], at: HTMLElement): void;
+  menu?(choices: MenuChoice[], at: HTMLElement | { x: number; y: number }): void;
   /** The reader chose another direction from the Direction button. */
   directionChosen?(direction: Direction): void;
 }
@@ -104,6 +116,45 @@ export function relatedIn(layout: FileGraphLayout, families: Iterable<{ id: stri
     }
   }
   return (id) => near.get(id) ?? new Set([id]);
+}
+
+function sameCard(before: CanvasScene, after: CanvasScene, id: string): boolean {
+  const [a, b] = [before.layout.card.get(id), after.layout.card.get(id)];
+  return (
+    a !== undefined &&
+    b !== undefined &&
+    a.width === b.width &&
+    a.height === b.height &&
+    JSON.stringify(before.card(id)) === JSON.stringify(after.card(id))
+  );
+}
+
+/** Whether two scenes draw the same picture: the same cards at the same places, saying the same, and the same nodes and lines. */
+function sameScene(before: CanvasScene, after: CanvasScene): boolean {
+  const [a, b] = [before.layout, after.layout];
+  if (
+    a.direction !== b.direction ||
+    a.width !== b.width ||
+    a.height !== b.height ||
+    a.focus !== b.focus ||
+    a.cards.length !== b.cards.length ||
+    a.nodes.length !== b.nodes.length ||
+    a.lines.length !== b.lines.length
+  ) {
+    return false;
+  }
+  const same = (x: unknown, y: unknown): boolean => JSON.stringify(x) === JSON.stringify(y);
+  return (
+    a.cards.every((card, at) => {
+      const other = b.cards[at];
+      return other !== undefined && same(card, other) && same(before.card(card.id), after.card(card.id));
+    }) &&
+    a.nodes.every((node, at) => {
+      const other = b.nodes[at];
+      return other !== undefined && same(node, other) && same(before.family(node.family), after.family(node.family));
+    }) &&
+    a.lines.every((line, at) => same(line.points, b.lines[at]?.points) && line.id === b.lines[at]?.id)
+  );
 }
 
 let canvases = 0;
@@ -141,6 +192,9 @@ export class GraphCanvas {
   private current: string | null = null;
   private selected: string | null = null;
   private selectedIds = new Set<string>();
+  private group = new Set<string>();
+  private readonly groupEl: HTMLElement;
+  private marqueeEl: HTMLElement | null = null;
   private size = { width: 0, height: 0 };
   private transform: { x: number; y: number; k: number } | null = null;
   private glideTimer: number | null = null;
@@ -157,6 +211,10 @@ export class GraphCanvas {
   /** Cards drawn before a turn, kept drawn wherever they end so that each is seen turning. */
   private travelling: ReadonlySet<string> = new Set();
   private travelTimer: number | null = null;
+  private readonly live: HTMLElement;
+  private dragged: { grab: Grab; from: Point } | null = null;
+  private previewing: { grab: Grab; centre: Point; frame: number } | null = null;
+  private spaceDown: Element | null = null;
 
   /** The canvas joins `root` where it stands; its tooltip and popover are placed inside `root`. */
   constructor(
@@ -169,6 +227,7 @@ export class GraphCanvas {
     this.el = root.createDiv({ cls: "gedcom-fg-canvas" });
     this.input = new GraphInput({
       el: this.el,
+      mac: /Mac|iPhone|iPad/u.test(this.doc.defaultView?.navigator.platform ?? ""),
       transform: () => this.transform,
       apply: (at) => this.apply(at),
       stopGlide: () => this.stopGlide(),
@@ -189,8 +248,23 @@ export class GraphCanvas {
         this.hover.rest(null, this.highlighted);
         this.hideTip();
       },
+      grab: (event) => this.grabAt(event),
+      dragged: (grab, dx, dy) => this.drag(grab, dx, dy),
+      dropped: (grab, dx, dy) => this.drop(grab, dx, dy),
+      cancelled: () => this.putBack(),
+      modified: (event) => this.modifiedPress(event),
+      toggled: (event) => this.toggleCard(event),
+      marquee: (from, to) => this.drawMarquee(from, to),
+      marqueed: (from, to) => this.endMarquee(from, to),
+      marqueeCancelled: () => this.dropMarquee(),
+      escaped: () => this.clearGroup(),
+      hasMenu: (event) => this.menuChoices(event).length > 0,
+      menu: (event) => this.openMenu(event),
     });
     this.dock = floatingDock(this.el, "gedcom-fg");
+    this.groupEl = this.el.createDiv({ cls: "gedcom-fg-group" });
+    this.groupEl.toggle(false);
+    this.live = this.el.createDiv({ cls: "gedcom-fg-live", attr: { "aria-live": "polite", role: "status" } });
     const controls = zoomControls(this.dock, "gedcom-fg", this.options.setIcon && ((element, icon) => this.options.setIcon?.(element, icon)), {
       out: () => this.zoomBy(1 / BUTTON_STEP),
       in: () => this.zoomBy(BUTTON_STEP),
@@ -217,13 +291,24 @@ export class GraphCanvas {
     this.listen();
   }
 
-  /** Draws a new scene; `opening` sets the view once the canvas has a size, else the view is kept. */
-  show(scene: CanvasScene, opening: Opening | null): void {
+  /** Draws a new scene; `opening` sets the view once the canvas has a size, else the view is kept, moved by `moved` where the layout's coordinates moved under it. */
+  show(scene: CanvasScene, opening: Opening | null, moved?: Point): void {
     if (opening) {
       this.pending = opening;
     }
+    if (!opening && !moved && this.scene && sameScene(this.scene, scene)) {
+      this.scene = scene;
+      this.layout = scene.layout;
+      return;
+    }
     const motion = opening && "centre" in opening ? beginMotion(this.doc, this.layout, this.drawn, scene.layout) : null;
-    this.replace(scene, motion, () => this.settle());
+    this.replace(scene, motion, () => {
+      this.settle();
+      const at = this.transform;
+      if (moved && !opening && at) {
+        this.apply({ x: at.x - moved[0] * at.k, y: at.y - moved[1] * at.k, k: at.k });
+      }
+    });
   }
 
   /**
@@ -256,6 +341,11 @@ export class GraphCanvas {
     } else {
       this.travelling = new Set();
     }
+  }
+
+  /** Lets go of what the canvas listens to outside itself. */
+  dispose(): void {
+    this.input.dispose();
   }
 
   /**
@@ -340,28 +430,55 @@ export class GraphCanvas {
     const kept = active && this.el.contains(active)
       ? { id: this.personAt(active), pill: active.hasAttribute("data-branch") }
       : null;
+    const before = this.scene;
     this.scene = scene;
     this.layout = scene.layout;
     this.markSelectedIds();
     this.arm(null);
+    if ([...this.group].some((id) => !scene.layout.card.has(id))) {
+      this.setGroup(new Set([...this.group].filter((id) => scene.layout.card.has(id))));
+    }
+    this.el.classList.toggle("is-movable", this.host.movable?.() === true);
     const built = buildItems(scene, this.doc, (card, far) =>
       cardShape(this.doc, card.placed, card.shown, far, {
         dim: this.misses(card.placed.id),
         armed: card.placed.id === this.armed,
         current: card.placed.id === this.current,
         selected: this.selectedIds.has(card.placed.id),
+        grouped: this.group.has(card.placed.id),
         measure: this.measureName,
       }),
     );
     this.placedItems = built.placed;
     this.lineItems = built.lines;
     const leaving = new Set(motion?.ghosts);
-    for (const element of this.drawn.values()) {
-      if (!leaving.has(element)) {
-        element.remove();
+    const carried = new Map<string, SVGElement>();
+    for (const [item, element] of this.drawn) {
+      if (item.kind === "card" && !motion && before && this.drawnFar === this.far() && sameCard(before, scene, item.id)) {
+        carried.set(item.id, element);
+      } else if (!leaving.has(element)) {
+        this.refocusing = true;
+        try {
+          element.remove();
+        } finally {
+          this.refocusing = false;
+        }
       }
     }
     this.drawn.clear();
+    for (const item of built.placed) {
+      const element = item.kind === "card" ? carried.get(item.id) : undefined;
+      const card = item.kind === "card" ? scene.layout.card.get(item.id) : undefined;
+      if (element && card) {
+        element.setAttribute("transform", `translate(${card.x},${card.y})`);
+        element.classList.remove("is-moving");
+        this.drawn.set(item, element);
+        carried.delete(item.id);
+      }
+    }
+    for (const element of carried.values()) {
+      element.remove();
+    }
     this.drawnWindow = null;
     if (this.highlighted !== null && !scene.layout.card.has(this.highlighted)) {
       this.highlighted = null;
@@ -575,7 +692,7 @@ export class GraphCanvas {
   }
 
   private onControls(target: EventTarget | null): boolean {
-    return target instanceof Element && target.closest(".gedcom-fg-dock") !== null;
+    return target instanceof Element && target.closest(".gedcom-fg-dock, .gedcom-fg-group") !== null;
   }
 
   stepMatch(by: 1 | -1): string | null {
@@ -932,15 +1049,31 @@ export class GraphCanvas {
       }
     });
     this.el.addEventListener("keydown", (event) => {
-      if (event.key !== "Enter" && event.key !== " ") {
-        return;
-      }
       const target = event.target instanceof Element ? event.target : null;
       if (!target?.closest("[data-card], [data-branch], [data-node]")) {
         return;
       }
-      event.preventDefault();
-      this.activate(event, true);
+      if (event.key === " ") {
+        event.preventDefault();
+        this.spaceDown = target;
+        return;
+      }
+      if (event.key === "Enter") {
+        event.preventDefault();
+        this.activate(event, true);
+        return;
+      }
+      this.nudge(event, target);
+    });
+    this.el.addEventListener("keyup", (event) => {
+      const down = this.spaceDown;
+      if (event.key !== " " || !down) {
+        return;
+      }
+      this.spaceDown = null;
+      if (event.target === down && !this.input.spaceDragged()) {
+        this.activate(event, true);
+      }
     });
     this.el.addEventListener("focusin", (event) => {
       const target = event.target instanceof Element ? event.target : null;
@@ -978,11 +1111,265 @@ export class GraphCanvas {
     });
   }
 
+  /** The cards selected with a modifier or a marquee, apart from the selected record. */
+  grouping(): ReadonlySet<string> {
+    return this.group;
+  }
+
+  /** Empties the selection; whether there was one. */
+  clearGroup(): boolean {
+    if (this.group.size === 0) {
+      return false;
+    }
+    this.setGroup(new Set());
+    return true;
+  }
+
+  private setGroup(next: Set<string>): void {
+    const was = this.group.size;
+    this.group = next;
+    for (const [id, element] of this.cardOf) {
+      element.classList.toggle("is-grouped", next.has(id));
+    }
+    this.groupEl.empty();
+    if (next.size >= 2) {
+      this.groupEl.createSpan({ text: plural("fileGraph.selected", next.size) });
+      const clear = this.groupEl.createEl("button", { cls: "clickable-icon", attr: { type: "button", "aria-label": t("fileGraph.clearSelection") } });
+      clear.addEventListener("click", () => this.clearGroup());
+      putIcon(clear, "x", this.options.setIcon && ((element, icon) => this.options.setIcon?.(element, icon)));
+      this.groupEl.toggle(true);
+      this.announce(plural("fileGraph.selected", next.size));
+    } else {
+      this.groupEl.toggle(false);
+      if (was >= 2) {
+        this.announce(t("fileGraph.selectionCleared"));
+      }
+    }
+    this.host.grouped?.(next);
+  }
+
+  private modifiedPress(event: PointerEvent): "card" | "marquee" | "group" | null {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || this.host.movable?.() !== true || this.onControls(target) || target.closest("[data-branch], [data-node]")) {
+      return null;
+    }
+    const id = this.personAt(target);
+    if (id !== null) {
+      return this.group.has(id) ? "group" : "card";
+    }
+    return event.shiftKey ? "marquee" : null;
+  }
+
+  private toggleCard(event: { target: EventTarget | null }): void {
+    const id = this.personAt(event.target);
+    if (id === null) {
+      return;
+    }
+    const next = new Set(this.group);
+    if (!next.delete(id)) {
+      next.add(id);
+    }
+    this.setGroup(next);
+  }
+
+  private drawMarquee(from: Point, to: Point): void {
+    const box = this.el.getBoundingClientRect();
+    const element = (this.marqueeEl ??= this.el.createDiv({ cls: "gedcom-fg-marquee" }));
+    element.setCssProps({
+      left: `${Math.min(from[0], to[0]) - box.left}px`,
+      top: `${Math.min(from[1], to[1]) - box.top}px`,
+      width: `${Math.abs(from[0] - to[0])}px`,
+      height: `${Math.abs(from[1] - to[1])}px`,
+    });
+  }
+
+  private dropMarquee(): void {
+    this.marqueeEl?.remove();
+    this.marqueeEl = null;
+  }
+
+  private endMarquee(from: Point, to: Point): void {
+    this.dropMarquee();
+    const at = this.transform;
+    const layout = this.layout;
+    if (!at || !layout) {
+      return;
+    }
+    const box = this.el.getBoundingClientRect();
+    const graph = ([x, y]: Point): Point => [(x - box.left - at.x) / at.k, (y - box.top - at.y) / at.k];
+    const [a, b] = [graph(from), graph(to)];
+    const [left, right, top, bottom] = [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])];
+    const next = new Set(this.group);
+    for (const card of layout.cards) {
+      if (card.x <= right && card.x + card.width >= left && card.y <= bottom && card.y + card.height >= top) {
+        next.add(card.id);
+      }
+    }
+    this.setGroup(next);
+  }
+
+  /** Says what happened to a card, for a reader who cannot see it move. */
+  announce(text: string): void {
+    this.live.setText(text);
+  }
+
+  private grabAt(event: PointerEvent): Grab | null {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || this.host.movable?.() !== true || target.closest("[data-branch]")) {
+      return null;
+    }
+    const node = this.nodeAt(target);
+    if (node !== null) {
+      return { id: node, node: true };
+    }
+    const id = this.personAt(target);
+    return id === null ? null : { id, node: false };
+  }
+
+  private centreOf(grab: Grab): Point | null {
+    const layout = this.layout;
+    if (grab.node) {
+      const node = layout?.node.get(grab.id);
+      return node ? [node.x, node.y] : null;
+    }
+    const card = layout?.card.get(grab.id);
+    return card ? [card.x + card.width / 2, card.y + card.height / 2] : null;
+  }
+
+  private drag(grab: Grab, dx: number, dy: number): void {
+    const from = this.centreOf(grab);
+    const k = this.transform?.k ?? 1;
+    if (!from) {
+      return;
+    }
+    this.dragged = { grab, from };
+    const centre: Point = [from[0] + dx / k, from[1] + dy / k];
+    for (const id of grab.node ? [] : this.group.has(grab.id) ? this.group : [grab.id]) {
+      const card = this.layout?.card.get(id);
+      const element = this.cardOf.get(id);
+      if (card && element) {
+        element.setAttribute("transform", `translate(${card.x + dx / k},${card.y + dy / k})`);
+        element.classList.add("is-moving");
+      }
+    }
+    if (this.previewing) {
+      this.previewing.grab = grab;
+      this.previewing.centre = centre;
+      return;
+    }
+    const view = this.doc.defaultView ?? window;
+    this.previewing = {
+      grab,
+      centre,
+      frame: view.requestAnimationFrame(() => {
+        const asked = this.previewing;
+        this.previewing = null;
+        const made = asked && this.host.preview?.(asked.grab, asked.centre);
+        if (made) {
+          this.restyle(made);
+        }
+      }),
+    };
+  }
+
+  private stopPreview(): void {
+    if (this.previewing) {
+      (this.doc.defaultView ?? window).cancelAnimationFrame(this.previewing.frame);
+      this.previewing = null;
+    }
+  }
+
+  private restyle({ nodes, lines }: { nodes: GraphNode[]; lines: GraphLine[] }): void {
+    const byId = new Map<string, SVGElement>();
+    for (const [item, element] of this.drawn) {
+      if (item.kind !== "card") {
+        byId.set(`${item.kind}:${item.id}`, element);
+      }
+    }
+    for (const node of nodes) {
+      const group = byId.get(`node:${node.family}`);
+      if (!group) {
+        continue;
+      }
+      const handle = group.querySelector(".gedcom-fg-node");
+      group.querySelectorAll(".gedcom-fg-join").forEach((path) => path.remove());
+      for (const join of node.joins) {
+        group.insertBefore(svg(this.doc, "path", "gedcom-fg-join", { d: polyline(join) }), handle);
+      }
+      const circle = group.querySelector("circle");
+      circle?.setAttribute("cx", String(node.x));
+      circle?.setAttribute("cy", String(node.y));
+      const year = group.querySelector(".gedcom-fg-node-year");
+      year?.setAttribute("x", String(node.x));
+      year?.setAttribute("y", String(node.y + 3.5));
+    }
+    for (const line of lines) {
+      byId.get(`line:${line.id}`)?.setAttribute("d", polyline(line.points));
+    }
+  }
+
+  private drop(grab: Grab, dx: number, dy: number): void {
+    const from = this.dragged?.grab.id === grab.id ? this.dragged.from : this.centreOf(grab);
+    const k = this.transform?.k ?? 1;
+    this.dragged = null;
+    if (!from) {
+      return;
+    }
+    const before = this.layout;
+    this.stopPreview();
+    this.host.moved?.(grab, [from[0] + dx / k, from[1] + dy / k]);
+    if (this.layout === before) {
+      this.putBack();
+    }
+  }
+
+  private putBack(): void {
+    this.stopPreview();
+    this.dragged = null;
+    if (this.scene) {
+      this.replace(this.scene, null, () => undefined);
+    }
+  }
+
+  private nudge(event: KeyboardEvent, target: Element): void {
+    const [across, down] = screenUnits(this.direction).map((unit) => (event.shiftKey ? unit : unit / 10));
+    const by: Partial<Record<string, Point>> = { ArrowLeft: [-(across ?? 0), 0], ArrowRight: [across ?? 0, 0], ArrowUp: [0, -(down ?? 0)], ArrowDown: [0, down ?? 0] };
+    const move = by[event.key];
+    if (!move || event.altKey || event.ctrlKey || event.metaKey || this.host.movable?.() !== true) {
+      return;
+    }
+    const node = target.closest("[data-node]")?.getAttribute("data-node") ?? null;
+    const id = node ?? target.closest("[data-card]")?.getAttribute("data-card") ?? null;
+    if (id === null) {
+      return;
+    }
+    event.preventDefault();
+    this.host.nudged?.({ id, node: node !== null }, move[0], move[1]);
+  }
+
+  private menuChoices(event: { target: EventTarget | null }): MenuChoice[] {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || this.onControls(target)) {
+      return [];
+    }
+    const node = this.nodeAt(target);
+    return this.host.choices?.(node === null ? null : { id: node, node: true }) ?? [];
+  }
+
+  private openMenu(event: { clientX: number; clientY: number; target: EventTarget | null }): void {
+    const choices = this.menuChoices(event);
+    if (choices.length > 0) {
+      this.hideTip();
+      this.options.menu?.(choices, { x: event.clientX, y: event.clientY });
+    }
+  }
+
   private activate(event: MouseEvent | KeyboardEvent, keyboard: boolean): void {
     if (!keyboard && this.input.swallows()) {
       event.stopPropagation();
       return;
     }
+    this.clearGroup();
     const target = event.target instanceof Element ? event.target : null;
     // A click from the keyboard has no pointer, and is no touch whatever pointer came before it.
     const kind = keyboard

@@ -198,3 +198,55 @@ guessed one.
 // The BIRT above: PLAC "Warsaw, Congress Poland", MAP LATI "N52.2297" LONG "E21.0122".
 // getDocumentSymbols() gives the three strings; nothing gives 52.2297, 21.0122.
 ```
+
+---
+
+## A pointer inside an extension structure is not found by references and not rewritten by rename
+
+Filed as [#594](https://github.com/lavich/domorium/issues/594).
+
+### What happens
+
+A pointer inside an extension structure is not a reference. `getReferences` does not find it and `rename` does not rewrite it, though the validator accepts the structure and its tag is declared in `HEAD.SCHMA`.
+
+```js
+const t = "0 HEAD\n1 GEDC\n2 VERS 7.0\n1 SCHMA\n2 TAG _LINK https://example.com/link\n" +
+  "0 @I1@ INDI\n0 @I2@ INDI\n0 @X1@ _LINK\n1 _TO @I2@\n0 TRLR\n";
+const ls = new GedcomLanguageService(t, 1);
+ls.getDiagnostics();                                   // []
+ls.getReferences({ line: 6, character: 3 }, { includeDeclaration: false }); // []
+ls.rename({ line: 6, character: 3 }, "@I7@", 1);       // rewrites line 6 only; `1 _TO @I2@` keeps the old name
+```
+
+Checked with `@domorium/language-service` 2.4.1.
+
+### What it costs
+
+After a rename the file points at a record that no longer exists, and nothing reports it: the dangling pointer sits under an extension tag, whose subtree the validator leaves unvalidated (ADR 0008). The Obsidian plugin is about to keep the graph's arrangement in a `_DMR_LAYOUT` record (`1 _ROOT @I1@`, `1 _CARD @I12@`), and a rename of the root would silently drop it. Until this is fixed the plugin rewrites those pointers itself in the same change as the rename.
+
+### What would help
+
+A line under an extension tag whose payload is exactly one pointer to a declared record (`@X@`, not `@@` and not `@VOID@`) counts as a reference: `getReferences` returns it, `rename` rewrites it, and the "linked from" counts include it. The pointer's role can be reported as an extension one, so a host can tell it apart.
+
+---
+
+## addStructure adds a substructure under the trailer
+
+Filed as [#595](https://github.com/lavich/domorium/issues/595).
+
+### What happens
+
+`addStructure` at the trailer adds a substructure under `0 TRLR`, which can have none:
+
+```js
+const t = "0 HEAD\n1 GEDC\n2 VERS 7.0\n0 @I1@ INDI\n0 TRLR\n";
+const ls = new GedcomLanguageService(t, 1);
+ls.addStructure({ line: 4, character: 0 }, "_X", { value: "y" }, 1);
+// ok: true, inserts "1 _X y" after "0 TRLR", with only a VAL008 warning
+```
+
+Checked with `@domorium/language-service` 2.4.1. A standard tag under the trailer is refused, so it is the extension-tag path that lets it through.
+
+### What would help
+
+Refuse any structure under `TRLR`, whatever its tag, with a code such as `not-allowed-here`.

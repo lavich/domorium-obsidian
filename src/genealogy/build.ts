@@ -1,5 +1,7 @@
 import type { DocumentSymbol } from "@domorium/language-service";
 
+import { layoutTags, readArrangement } from "../desk/arrangement";
+
 import type { DateReading } from "./dates";
 import { collectCitations } from "./citations";
 import { eventsOf, NO_EVENTS } from "./events";
@@ -60,7 +62,11 @@ function ownValue(language: IndexSource, symbol: DocumentSymbol): string | undef
 /** Target → the records pointing at it, a record without an identifier under a key of its own. */
 function pointersOf(symbols: readonly DocumentSymbol[]): Map<string, Set<string>> {
   const into = new Map<string, Set<string>>();
+  const layout = layoutTags(symbols);
   symbols.forEach((symbol, at) => {
+    if (layout.has(symbol.name)) {
+      return;
+    }
     const owner = symbol.name === "HEAD" ? HEADER_ID : symbol.detail !== undefined && IDENTIFIER.test(symbol.detail) ? symbol.detail : `#${at}`;
     const walk = (line: DocumentSymbol): void => {
       for (const child of line.children) {
@@ -115,7 +121,11 @@ export function buildIndex(language: IndexSource): GenealogyIndex {
   const lists: RecordLists = { media: [], notes: [], repositories: [], other: [] };
   const ownValues = new Map<string, string>();
 
+  const layout = layoutTags(symbols);
   for (const symbol of symbols) {
+    if (layout.has(symbol.name)) {
+      continue;
+    }
     const xref = symbol.detail !== undefined && IDENTIFIER.test(symbol.detail) ? symbol.detail : undefined;
     if (xref !== undefined) {
       declared.set(xref, symbol);
@@ -410,6 +420,7 @@ export function buildIndex(language: IndexSource): GenealogyIndex {
       return record ? mediaRecordOf(xref, record) : undefined;
     },
     lists,
+    arrangement: readArrangement(symbols),
     record: (xref) => {
       const symbol = declared.get(xref);
       if (!symbol) {

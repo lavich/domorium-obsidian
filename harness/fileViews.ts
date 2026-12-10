@@ -1,5 +1,6 @@
 import type { Range } from "@domorium/language-service";
 
+import { arrangementEdit, readArrangement, resetEdit } from "../src/desk/arrangement";
 import type { ViewKind } from "../src/desk/deskState";
 import type { Direction } from "../src/desk/fileGraph";
 import { FileViews, memoryToShow, type ViewMemory } from "../src/desk/fileViews";
@@ -7,6 +8,7 @@ import { listSelection } from "../src/desk/listRows";
 import { setLanguage } from "../src/i18n";
 import { CURIE, curieWithEvents, curieWithPlan, indexOf } from "../src/testing/curie";
 import { installObsidianDom } from "../src/testing/obsidianDom";
+import { TextTab } from "../src/testing/textTab";
 import { stubSetIcon } from "./icons";
 import { stubMenu } from "./menu";
 import { HistoryControls } from "../src/editor/historyControls";
@@ -50,6 +52,8 @@ declare global {
       setHidden(hidden: boolean): void;
       /** As the plugin applies a direction chosen in its settings. */
       turn(direction: Direction): void;
+      /** The text of the file the graph writes its arrangement into. */
+      text(): string;
     };
   }
 }
@@ -59,6 +63,7 @@ installObsidianDom();
 const calls: TabCalls = { selected: [], shownInSource: [], changed: 0 };
 let views: FileViews | null = null;
 let memory: ViewMemory = {};
+let tab = new TextTab(CURIE);
 let index = indexOf(CURIE);
 let mode: Mode = "source";
 let around: string | undefined;
@@ -132,7 +137,8 @@ function mount(options: TabOptions): void {
   calls.selected = [];
   calls.shownInSource = [];
   calls.changed = 0;
-  index = indexOf(options.doc ?? (options.events ? curieWithEvents() : options.plan ? curieWithPlan() : CURIE));
+  tab = new TextTab(options.doc ?? (options.events ? curieWithEvents() : options.plan ? curieWithPlan() : CURIE));
+  index = indexOf(tab.text);
   memory = options.memory ?? {};
   around = options.around;
   selected = null;
@@ -161,9 +167,32 @@ function mount(options: TabOptions): void {
     graphDirection: () => direction,
     menu: stubMenu,
     directionChosen: turn,
+    arrange: (next) => written(arrangementEdit(tab.text, tab.version, readArrangement(tab.service().getDocumentSymbols()), next)),
+    resetArrangement: () => {
+      const current = readArrangement(tab.service().getDocumentSymbols());
+      return current !== null && written(resetEdit(tab.text, tab.version, current));
+    },
   });
   window.tab.views = views;
   draw();
+}
+
+let settling: number | null = null;
+
+/** The tab reads its text again a little after a write, as `GedcomView` does. */
+function written(edit: Parameters<TextTab["apply"]>[0]): boolean {
+  const ok = tab.apply(edit);
+  if (ok) {
+    if (settling !== null) {
+      window.clearTimeout(settling);
+    }
+    settling = window.setTimeout(() => {
+      settling = null;
+      index = indexOf(tab.text);
+      draw();
+    }, 300);
+  }
+  return ok;
 }
 
 const wire = (id: string, run: () => void): void => {
@@ -204,4 +233,5 @@ window.tab = {
     element("leaf").toggle(!hidden);
   },
   turn,
+  text: () => tab.text,
 };

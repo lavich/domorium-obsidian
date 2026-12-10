@@ -1,8 +1,11 @@
 // @vitest-environment happy-dom
 import { history } from "@codemirror/commands";
+import { GedcomLanguageService } from "@domorium/language-service";
+import { toCodeMirrorChanges } from "@domorium/codemirror";
 import { EditorState, type Transaction, type TransactionSpec } from "@codemirror/state";
 import { describe, expect, it } from "vitest";
 
+import { arrangementEdit, readArrangement } from "../desk/arrangement";
 import {
   canRedo,
   canUndo,
@@ -158,6 +161,37 @@ describe("the tab's history", () => {
 
     expect(undoIn(target)).toBe(true);
     expect(target.text()).toBe("1 SURN Curie");
+  });
+});
+
+describe("arrangement writes", () => {
+  const FILE = ["0 HEAD", "0 @I1@ INDI", "0 @I2@ INDI", "0 TRLR", ""].join("\n");
+
+  const write = (target: ReturnType<typeof editor>["target"], cards: Record<string, [number, number]>): void => {
+    const service = new GedcomLanguageService(target.text());
+    const edit = arrangementEdit(target.text(), 1, readArrangement(service.getDocumentSymbols()), {
+      cards: new Map(Object.entries(cards)),
+      nodes: new Map(),
+    });
+    const changes = toCodeMirrorChanges(target.state.doc, edit, 1);
+    target.apply({ changes: changes ?? [], userEvent: "input.gedcom" });
+  };
+
+  it("undoes each move one at a time, however soon it follows another, without dropping the history", () => {
+    const { target } = editor(FILE);
+    write(target, { "@I1@": [0, 0], "@I2@": [1, 0] });
+    const first = target.text();
+    write(target, { "@I1@": [0, 0], "@I2@": [3, 1] });
+    const second = target.text();
+
+    expect(first).toContain("2 _POS 1 0");
+    expect(second).toContain("2 _POS 3 1");
+    expect(undoIn(target)).toBe(true);
+    expect(target.text()).toBe(first);
+    expect(undoIn(target)).toBe(true);
+    expect(target.text()).toBe(FILE);
+    expect(redoIn(target)).toBe(true);
+    expect(target.text()).toBe(first);
   });
 });
 

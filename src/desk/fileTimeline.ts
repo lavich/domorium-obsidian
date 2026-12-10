@@ -1,3 +1,4 @@
+import type { Arrangement } from "./arrangement";
 import type { ChildLinkKind, DateReading, GenealogyIndex, PersonEvent, PersonRow } from "../genealogy";
 
 export type MarkKind = "birth" | "marriage" | "death" | "other";
@@ -65,6 +66,8 @@ export interface FileTimeline {
   families: ReadonlyMap<string, TimelineFamily>;
   generations: ReadonlyMap<string, number>;
   rows: readonly string[];
+  /** The layout record the file holds, which the graph draws from. */
+  arrangement: Arrangement | null;
   /** The set is shared between calls for the same person: do not change it. */
   branch(focus: string): ReadonlySet<string>;
   alive(year: number, among?: ReadonlySet<string>): AliveAt[];
@@ -504,6 +507,7 @@ export function buildFileTimeline(index: GenealogyIndex, now: number): FileTimel
     families,
     generations: generation,
     rows,
+    arrangement: index.arrangement,
     branch(focus) {
       if (last?.focus === focus) {
         return last.keep;

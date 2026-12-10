@@ -102,6 +102,7 @@ export interface CardMarks {
   armed: boolean;
   current: boolean;
   selected: boolean;
+  grouped?: boolean;
   measure: (text: string) => number;
 }
 
@@ -118,6 +119,7 @@ export function cardShape(doc: Document, placed: GraphCard, shown: CanvasCard, f
   group.classList.toggle("is-armed", marks.armed);
   group.classList.toggle("is-current", marks.current);
   group.classList.toggle("is-selected", marks.selected);
+  group.classList.toggle("is-grouped", marks.grouped === true);
   const card = svg(doc, "g", "gedcom-fg-card", {
     tabindex: 0,
     role: "button",

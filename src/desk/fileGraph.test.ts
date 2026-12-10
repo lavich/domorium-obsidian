@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { tangled } from "../../tests/generated";
-import { curieIndex, indexOf } from "../testing/curie";
+import { CURIE, curieIndex, indexOf } from "../testing/curie";
+import { placeOf, snap, type Places } from "./arrangement";
 import { buildFileTimeline, type FileTimeline } from "./fileTimeline";
 import {
   CARD,
@@ -677,5 +678,74 @@ describe("the layouts held for a model", () => {
       branch(focus);
     }
     expect(fileGraphOf(model, WHOLE)).not.toBe(whole);
+  });
+});
+
+describe("the graph of an arranged file", () => {
+  const model = curie();
+  const automatic = fileGraphOf(model, WHOLE);
+  const root = at(automatic, model.rows[0] ?? "");
+  const origin: [number, number] = [root.x + root.width / 2, root.y + root.height / 2];
+  const arranged = (move: Record<string, readonly [number, number]> = {}, text = CURIE): FileTimeline => {
+    const cards = [...model.people.keys()].map((xref) => {
+      const card = at(automatic, xref);
+      return `1 _CARD ${xref}\n2 _POS ${snap(placeOf([card.x + card.width / 2, card.y + card.height / 2], origin, "TB")).join(" ")}`;
+    });
+    for (const [xref, [x, y]] of Object.entries(move)) {
+      const at = cards.findIndex((one) => one.startsWith(`1 _CARD ${xref}\n`));
+      cards[at] = `1 _CARD ${xref}\n2 _POS ${x} ${y}`;
+    }
+    const record = `0 @DMR_LAYOUT@ _DMR_LAYOUT\n1 _VERS 1\n${cards.join("\n")}\n`;
+    return buildFileTimeline(indexOf(text.replace("0 TRLR", `${record}0 TRLR`)), 2026);
+  };
+
+  it("draws every card at its place", () => {
+    const layout = fileGraphOf(arranged({ "@I1@": [20, -3] }), WHOLE);
+    const [x, y] = placeOf([at(layout, "@I1@").x + CARD.width / 2, at(layout, "@I1@").y + CARD.height / 2], layout.origin ?? [0, 0], "TB");
+
+    expect([x, y]).toEqual([20, -3]);
+  });
+
+  it("draws the same arrangement wherever the root's record stands in the file", () => {
+    const lines = CURIE.split("\n");
+    const start = lines.indexOf("0 @I1@ INDI");
+    const end = lines.findIndex((line, index) => index > start && line.startsWith("0 "));
+    const moved = [...lines.slice(0, start), ...lines.slice(end, -2), ...lines.slice(start, end), ...lines.slice(-2)].join("\n");
+    const first = fileGraphOf(arranged(), WHOLE);
+    const second = fileGraphOf(arranged({}, moved), WHOLE);
+    const relative = (layout: FileGraphLayout, xref: string): [number, number] =>
+      placeOf([at(layout, xref).x + CARD.width / 2, at(layout, xref).y + CARD.height / 2], layout.origin ?? [0, 0], "TB") as [number, number];
+
+    for (const xref of ["@I1@", "@I2@", "@I9@"]) {
+      expect(relative(second, xref), xref).toEqual(relative(first, xref));
+    }
+  });
+
+  it("draws a branch from the places, without laying out the whole file", () => {
+    const given = arranged({ "@I1@": [5, 5] });
+    const branch = fileGraphOf(given, { focus: "@I1@" });
+    const whole = fileGraphOf(given, WHOLE);
+    const relative = (layout: FileGraphLayout, xref: string): number[] =>
+      placeOf([at(layout, xref).x + CARD.width / 2, at(layout, xref).y + CARD.height / 2], layout.origin ?? [0, 0], "TB").map((one) => Math.round(one * 1000) / 1000);
+
+    expect(branch.cards.length).toBeLessThan(whole.cards.length);
+    for (const card of branch.cards) {
+      expect(relative(branch, card.id), card.id).toEqual(relative(whole, card.id));
+    }
+  });
+
+  it("is laid out again when only the arrangement changed, and held while it did not", () => {
+    const one = arranged();
+    const session: Places = { cards: new Map([["@I1@", [4, 4]]]), nodes: new Map() };
+
+    expect(fileGraphOf(one, WHOLE)).toBe(fileGraphOf(one, WHOLE));
+    expect(fileGraphOf(one, WHOLE, "TB", session)).not.toBe(fileGraphOf(one, WHOLE));
+  });
+
+  it("is laid out as a file with no record where the record names nobody in the file", () => {
+    const text = CURIE.replace("0 TRLR", "0 @DMR_LAYOUT@ _DMR_LAYOUT\n1 _VERS 1\n1 _CARD @I999@\n2 _POS 1 1\n0 TRLR");
+    const layout = fileGraphOf(buildFileTimeline(indexOf(text), 2026), WHOLE);
+
+    expect(layout.cards.map((card) => [card.id, card.x, card.y])).toEqual(automatic.cards.map((card) => [card.id, card.x, card.y]));
   });
 });

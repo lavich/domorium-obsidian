@@ -51,4 +51,12 @@ describe("the records a file offers", () => {
   it("carries the name a reader knows the record by", () => {
     expect(records[0]?.label).toBe("Marie /Curie/");
   });
+
+  it("leaves the plugin's own layout record out", () => {
+    const arranged = recordList(
+      "0 HEAD\n0 @I1@ INDI\n0 @DMR_LAYOUT@ _DMR_LAYOUT\n1 _VERS 1\n1 _CARD @I1@\n2 _POS 0 0\n0 TRLR\n",
+    );
+
+    expect(arranged.map((record) => record.identifier)).toEqual(["@I1@"]);
+  });
 });

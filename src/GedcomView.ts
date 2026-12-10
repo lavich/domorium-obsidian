@@ -15,6 +15,7 @@ import {
   goToDefinition,
   getRecordPreviewRuns,
   goToNextReference,
+  offsetToPosition,
   positionToOffset,
   renameReference,
   type DocumentLink,
@@ -64,8 +65,9 @@ import {
 } from "./editor/history";
 import { HistoryControls } from "./editor/historyControls";
 import { carryCursor } from "./editor/reload";
+import { arrangementEdit, readArrangement, renameEdits, renamedWith, resetEdit, type Places } from "./desk/arrangement";
 import { recordEntries, type GedcomRecord } from "./editor/records";
-import { plural, t } from "./i18n";
+import { plural, t, type MessageKey } from "./i18n";
 import { DESK_MODES, refreshesEditor, type GedcomSettings, type GraphDirection } from "./settingsData";
 import {
   offsetFromPosition,
@@ -173,6 +175,7 @@ export class GedcomView extends TextFileView implements CardTab {
   private readonly announceEdit = debounce(() => this.editsSettled(), 300, true);
   private readonly followCursor = new CursorFollow(window, () => this.cursorSettled());
   private readonly recordsMemo = new RevisionMemo<GedcomRecord[]>();
+  private readonly boundariesMemo = new RevisionMemo<GedcomRecord[]>();
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -206,10 +209,16 @@ export class GedcomView extends TextFileView implements CardTab {
         for (const { title, icon, checked, run } of choices) {
           menu.addItem((item) => item.setTitle(title).setIcon(icon).setChecked(checked).onClick(run));
         }
-        const box = at.getBoundingClientRect();
-        menu.showAtPosition({ x: box.left, y: box.bottom }, at.ownerDocument);
+        if ("getBoundingClientRect" in at) {
+          const box = at.getBoundingClientRect();
+          menu.showAtPosition({ x: box.left, y: box.bottom }, at.ownerDocument);
+        } else {
+          menu.showAtPosition(at);
+        }
       },
       directionChosen: (direction) => this.host.directionChosen(direction),
+      arrange: (next) => this.arrange(next),
+      resetArrangement: () => this.resetArrangement(),
     });
     this.popovers = new PreviewPopovers({
       open: (target) => new HoverPopover(this.leaf, target),
@@ -283,10 +292,12 @@ export class GedcomView extends TextFileView implements CardTab {
 
   /** `fallback` takes the focus where the undo removed the element that had it: the tab's content unless the key came from elsewhere. */
   undo(fallback = (): HTMLElement => this.contentEl): boolean {
+    this.views.flushArrangement();
     return this.history.step(() => this.stepHistory(undoIn), false, fallback);
   }
 
   redo(fallback = (): HTMLElement => this.contentEl): boolean {
+    this.views.flushArrangement();
     return this.history.step(() => this.stepHistory(redoIn), true, fallback);
   }
 
@@ -753,12 +764,67 @@ export class GedcomView extends TextFileView implements CardTab {
   }
 
   renameReference(newName: string): boolean {
-    return renameReference(this.editor, this.language, newName);
+    const service = this.language.update(this.editor.state.doc);
+    const version = this.language.getVersion();
+    const at = offsetToPosition(this.editor.state.doc, this.editor.state.selection.main.head);
+    const prepared = service.prepareRename(at);
+    const current = readArrangement(service.getDocumentSymbols());
+    if (!current || current.foreign || !("ok" in prepared) || !prepared.ok) {
+      return renameReference(this.editor, this.language, newName);
+    }
+    const renamed = service.rename(at, newName, version);
+    if (!renamed.ok) {
+      return false;
+    }
+    const extra = renameEdits(this.editor.state.doc.toString(), current, prepared.placeholder, newName);
+    return applyWorkspaceEdit(this.editor, renamedWith(renamed.edit, extra), version);
+  }
+
+  /** Writes the arrangement as one step of the history, composed against the text as it stands now. */
+  arrange(next: Places): boolean {
+    const service = this.language.update(this.editor.state.doc);
+    const edit = arrangementEdit(
+      this.editor.state.doc.toString(),
+      this.language.getVersion(),
+      readArrangement(service.getDocumentSymbols()),
+      next,
+    );
+    return this.written(applyWorkspaceEdit(this.editor, edit, this.language.getVersion()));
+  }
+
+  resetArrangement(): boolean {
+    const service = this.language.update(this.editor.state.doc);
+    const current = readArrangement(service.getDocumentSymbols());
+    if (!current) {
+      return false;
+    }
+    const edit = resetEdit(this.editor.state.doc.toString(), this.language.getVersion(), current);
+    return this.written(applyWorkspaceEdit(this.editor, edit, this.language.getVersion()));
+  }
+
+  private written(applied: boolean, notice: MessageKey = "fileGraph.notSaved"): boolean {
+    if (!applied) {
+      new Notice(t(notice));
+    }
+    return applied;
+  }
+
+  hasArrangement(): boolean {
+    return this.views.hasArrangement();
+  }
+
+  resetGraphArrangement(): void {
+    this.views.resetArrangement();
   }
 
   applyWorkspaceEdit(edit: WorkspaceEdit): boolean {
     this.language.update(this.editor.state.doc);
     return applyWorkspaceEdit(this.editor, edit, this.language.getVersion());
+  }
+
+  async onUnloadFile(file: TFile): Promise<void> {
+    this.views.flushArrangement();
+    await super.onUnloadFile(file);
   }
 
   onClose(): Promise<void> {
@@ -788,7 +854,11 @@ export class GedcomView extends TextFileView implements CardTab {
 
   private sourceRecordAtCursor(): GedcomRecord | undefined {
     const { doc, selection } = this.editor.state;
-    return recordAtLine(this.records(), doc.lineAt(selection.main.head).number - 1);
+    const boundaries = this.boundariesMemo.get(this.revision, () =>
+      recordEntries(this.language.update(doc).getDocumentSymbols(), true),
+    );
+    const found = recordAtLine(boundaries, doc.lineAt(selection.main.head).number - 1);
+    return found?.layout ? undefined : found;
   }
 
   private setMode(mode: DeskMode, source: ModeSource = "program"): void {

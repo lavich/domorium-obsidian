@@ -37,6 +37,8 @@ function view(overrides: Partial<CommandView> = {}): CommandView {
     showMode: vi.fn(),
     toggleMode: vi.fn(),
     genealogyInterface: () => true,
+    hasArrangement: () => false,
+    resetGraphArrangement: vi.fn(),
     canUndo: () => false,
     canRedo: () => false,
     undo: vi.fn(() => true),
@@ -235,6 +237,25 @@ describe("the branch of the selected person", () => {
     expect(branch.icon).toBe("git-branch");
     expect(branch.hotkeys).toBeUndefined();
     expect(t(branch.name)).toBe("Branch of the selected person");
+  });
+});
+
+describe("resetting the arrangement of the graph", () => {
+  const reset = command("reset-gedcom-graph-arrangement");
+
+  it("is offered in Graph mode, while the file holds an arrangement, and kept out of the tab's menu", () => {
+    expect(reset.isAvailable(view({ mode: () => "graph", hasArrangement: () => true }))).toBe(true);
+    expect(reset.isAvailable(view({ mode: () => "graph", hasArrangement: () => false }))).toBe(false);
+    expect(reset.isAvailable(view({ mode: () => "list", hasArrangement: () => true }))).toBe(false);
+    expect(reset.menu).toBe(false);
+  });
+
+  it("resets the arrangement of the tab", () => {
+    const resetGraphArrangement = vi.fn();
+    reset.run(host().host, view({ mode: () => "graph", resetGraphArrangement }));
+
+    expect(resetGraphArrangement).toHaveBeenCalledOnce();
+    expect(t(reset.name)).toBe("Reset the graph arrangement");
   });
 });
 

@@ -243,6 +243,8 @@ export interface FileGraphLayout {
   crossingsAtStart: number;
   iterations: number;
   direction: Direction;
+  /** Where the place `0 0` of an arranged file's record stands in this layout. */
+  origin?: Point;
   clusters: FamilyCluster[];
   links: ClusterLink[];
   layerOf: ReadonlyMap<string, number>;

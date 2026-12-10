@@ -25,7 +25,8 @@ adapted per editor.
 - **Graph** — a card per person, generations from top to bottom or turned to
   run up, left or right, tinted by surname; spouses joined at the year of their
   marriage. **Branch** narrows it to one person's ancestors, descendants and
-  their spouses.
+  their spouses. Drag a card to arrange the graph yourself; the arrangement is
+  kept in the file, as one record of its own.
 - **Timeline** — each life a bar from birth to death; a click draws the lines to
   a person's parents, spouses and children, and a year cursor gives everyone's age.
 - **List** — people, families, sources, media, notes, repositories and other

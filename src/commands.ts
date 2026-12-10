@@ -32,6 +32,9 @@ export interface CommandView {
   showMode(mode: DeskMode): void;
   toggleMode(): void;
   genealogyInterface(): boolean;
+  /** Whether the graph on show draws an arrangement. */
+  hasArrangement(): boolean;
+  resetGraphArrangement(): void;
   canUndo(): boolean;
   canRedo(): boolean;
   undo(): boolean;
@@ -101,6 +104,17 @@ const turnGraph = (direction: GraphDirection): GedcomCommand => ({
     host.directionChosen(direction);
   },
 });
+
+const resetArrangement: GedcomCommand = {
+  id: "reset-gedcom-graph-arrangement",
+  name: "command.resetArrangement",
+  icon: "rotate-ccw",
+  menu: false,
+  isAvailable: (view) => view.mode() === "graph" && view.hasArrangement(),
+  run: (_host, view) => {
+    view.resetGraphArrangement();
+  },
+};
 
 const identifiedRecord = (view: CommandView): boolean =>
   view.file !== null && view.recordAtCursor()?.identifier !== undefined;
@@ -203,6 +217,7 @@ export const COMMANDS: GedcomCommand[] = [
     },
   },
   ...GRAPH_DIRECTIONS.map(turnGraph),
+  resetArrangement,
   {
     id: "go-to-gedcom-definition",
     name: "command.goToDefinition",

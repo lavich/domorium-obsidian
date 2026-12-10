@@ -215,6 +215,22 @@
   "fileGraph.openFamily": "Open the family",
   "fileGraph.nodeLabel": "Family of {couple}, married in {year}",
   "fileGraph.nodeUndated": "Family of {couple}, no marriage date",
+  "fileGraph.resetArrangement": "Reset arrangement",
+  "fileGraph.putNodeBack": "Put the node back between the spouses",
+  "fileGraph.moved": "{name} moved",
+  "fileGraph.selectionCleared": "Selection cleared",
+  "fileGraph.clearSelection": "Clear selection",
+  "fileGraph.movedMany": {
+    "one": "{count} card moved",
+    "other": "{count} cards moved"
+  },
+  "fileGraph.selected": {
+    "one": "{count} selected",
+    "other": "{count} selected"
+  },
+  "fileGraph.notSaved": "The arrangement could not be saved to the file. It stays on the graph until the tab is closed.",
+  "fileGraph.notReset": "The arrangement could not be removed from the file.",
+  "command.resetArrangement": "Reset the graph arrangement",
   "command.openRecordCard": "Show the record card",
   "card.title": "Record",
   "card.noTab": "Open a GEDCOM file to see its records.",

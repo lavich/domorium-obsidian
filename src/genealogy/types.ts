@@ -5,6 +5,7 @@ import type {
   Range,
 } from "@domorium/language-service";
 
+import type { Arrangement } from "../desk/arrangement";
 import type { DateReading } from "./dates";
 import type { RecordLine } from "./recordLines";
 
@@ -206,6 +207,8 @@ export interface GenealogyIndex {
   source(xref: string): Source | undefined;
   media(xref: string): MediaRecord | undefined;
   lists: RecordLists;
+  /** The first layout record, which no list, count or record lookup holds. */
+  arrangement: Arrangement | null;
   /** The lines of any record that has an identifier, or of the header under `HEADER_ID`, whole, converted on request; none for one the document does not declare. */
   record(xref: string): RecordLine | undefined;
   /** How many distinct records hold a pointer to this one, on any line. */
