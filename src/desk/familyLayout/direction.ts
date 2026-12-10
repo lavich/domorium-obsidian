@@ -1,5 +1,11 @@
 import type { Direction, FileGraphLayout, GraphBand, GraphCard, GraphLine, GraphNode, Point } from "./types";
 
+/** Where a point of a layout made with generations running down stands once turned; `along` is that layout's extent along the generations. */
+export function orientPoint(direction: Direction, along: number, [x, y]: Point): Point {
+  const u = direction === "BT" || direction === "RL" ? along - y : y;
+  return direction === "LR" || direction === "RL" ? [u, x] : [x, u];
+}
+
 /**
  * Turns a layout made with generations running down (x across, y along) to the
  * direction asked for. Cards exchange width and height with the axes; the order
@@ -14,10 +20,7 @@ export function orient(layout: FileGraphLayout, direction: Direction): FileGraph
   const along = layout.height;
   const turned = direction === "LR" || direction === "RL";
   const flipped = direction === "BT" || direction === "RL";
-  const point = ([x, y]: Point): Point => {
-    const u = flipped ? along - y : y;
-    return turned ? [u, x] : [x, u];
-  };
+  const point = (at: Point): Point => orientPoint(direction, along, at);
   const box = (card: GraphCard): GraphCard => {
     const u = flipped ? along - card.y - card.height : card.y;
     return turned

@@ -117,3 +117,13 @@ Nothing to migrate: a file with no `_DMR_LAYOUT` record behaves as today, except
 ## Open Questions
 
 - The text of the page at `https://domorium.com/gedcom/layout`, in lavich/domorium. The spec fixes what it must say; it is a separate PR there.
+
+## Implementation
+
+Deviations from the design, and what was measured while implementing.
+
+- **Measurements (3.4).** `arrangedLayout` on the generated file (`tests/generated.ts`), with the places taken from the automatic layout, on an M-series laptop: 1 000 people 24 ms all placed and 19 ms with a tenth unplaced; 5 000 people 98 ms and 89 ms; 10 000 people 243 ms and 228 ms. The automatic layout of the same 10 000 people takes some 4 s. The bounds in `src/desk/arrangedLayout.test.ts` are 500 ms and 2 000 ms.
+- **The reader and the writers.** `readArrangement(symbols)` takes only the symbols and keeps line numbers; the writers take the text and the version: `arrangementEdit(text, version, current, next)`, `resetEdit(text, version, current)`, `renameEdits(text, current, from, to)`. They compose edits with `\n`, and `toCodeMirrorChanges` turns them to the document's own line terminator, so there is no `eol` parameter. `placeOf` and `pointOf` take the layout's `origin` and the direction rather than a geometry.
+- **A record of a version not known.** It is read as `foreign` with no places and the graph draws the file as one with no record; a record with no `_VERS` is foreign too. Nothing writes to it.
+- **Lines.** Besides the L and Z shapes of the design, a line whose shapes all pass through a card is routed round the cards by a search over the lines through their edges (`detour` in `src/desk/arrangedRoutes.ts`), as long as fewer than 60 cards stand near it; its trunk is then not shared with its siblings. A family's spouses count as cards a line must avoid, so a line never leaves a node sideways through a spouse.
+
