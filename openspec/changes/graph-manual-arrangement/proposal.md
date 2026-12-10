@@ -15,6 +15,7 @@ The user's decisions, in their words and by date:
 - 2026-12-08: «можно сделать так, чтобы не было отдельного режима для редактирования? управление как в фигме сделать» — no Arrange mode; with it: on a touch screen «Как в Фигме на iPad» (one finger on a card moves it, on the background moves the graph, two fingers always move the graph); the wheel keeps zooming («Оставить зум»); in a branch a drag on a card moves the graph («Двигает граф»).
 - 2026-12-08, after the plan's review: «Стоят на месте, как в Фигме» — moving one card moves no other; and for the rename gap upstream, «Issue upstream + временно в плагине».
 - 2026-12-08, on the family node: «может просто узел только двигается без людей?» — a node is dragged on its own; on selecting several cards: a marquee with Shift held on the background («Shift + тянуть фон»), in the next change («Следующим изменением»).
+- 2026-12-10, restating the rule: «если у карточки нет координаты, то применять к ней алгоритм и помогать поставить, после чего сохранить координаты, а иначе по выделенным координатам располагать»; asked when the places the algorithm chose are written, «При первом движении»; asked again where they live, «Отдельная запись (как в плане)».
 
 The proposed scope:
 
