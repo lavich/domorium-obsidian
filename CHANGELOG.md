@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.23.0
+
+- **Arrange the graph by hand.** In the graph of the whole file, drag a person's card
+  anywhere — into any generation or between generations — and only that card moves; drag
+  a family's node to move it on its own. Escape puts it back. The graph itself moves on
+  the background, with two fingers, the middle button or Space held. The arrow keys move
+  a focused card a tenth of a unit, Shift a whole one. **Reset arrangement**, in the
+  graph's menu and as a command, returns to the automatic layout.
+- **Move several cards together.** With a mouse or a pen, Shift- or Cmd/Ctrl-click adds a
+  card to the selection, and a Shift-drag on the background draws a marquee; dragging a
+  selected card moves the whole group, its distances kept. One move is one undo.
+- **The arrangement is kept in the GEDCOM file**, in one record of the plugin's own,
+  `_DMR_LAYOUT`, described at https://domorium.com/gedcom/layout/v1 so that another
+  program can draw the same arrangement. The first move writes the place of every card as
+  it stands; people added later are placed beside their relatives and written at the next
+  move. The record is hidden from the list, *Go to record*, link suggestions and previews.
+- A graph turned left to right or right to left keeps the generations as far apart as the
+  automatic layout does.
+- The graph no longer blinks after a change while the pointer rests on a card.
+
 ## 1.22.0
 
 - **Undo and redo in every mode.** A change made in the record card or typed in
