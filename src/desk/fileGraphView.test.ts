@@ -1667,6 +1667,26 @@ describe("moving cards", () => {
     expect(host.arrange).not.toHaveBeenCalled();
   });
 
+  it("redraws the joins of a node dragged with the card in an unarranged file, as many as the node has spouses", async () => {
+    open();
+    const joins = (): number => container.querySelectorAll('.gedcom-fg-family[data-f="@F3@"] .gedcom-fg-join').length;
+    expect(joins()).toBe(1);
+    drag(card("@I1@"), 0, 200, false);
+    await frame();
+
+    expect(joins()).toBe(2);
+    expect(container.querySelector('.gedcom-fg-family[data-f="@F3@"]')?.lastElementChild?.classList.contains("gedcom-fg-node")).toBe(true);
+  });
+
+  it("marks the canvas movable in the graph of the whole file only", () => {
+    open();
+    const canvas = container.querySelector(".gedcom-fg-canvas");
+    expect(canvas?.classList.contains("is-movable")).toBe(true);
+    drawn.show(fileTimelineOf(indexOf(tab.text)), { scope: { focus: "@I12@" }, direction: "TB" });
+
+    expect(canvas?.classList.contains("is-movable")).toBe(false);
+  });
+
   it("opens the menu with Reset arrangement only in an arranged file, and resets from it", () => {
     open();
     const canvas = container.querySelector(".gedcom-fg-canvas");

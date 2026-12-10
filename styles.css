@@ -1771,6 +1771,20 @@ button.gedcom-fg-pop-open {
   cursor: grabbing;
 }
 
+.gedcom-fg-canvas.is-movable .gedcom-fg-card,
+.gedcom-fg-canvas.is-movable .gedcom-fg-node,
+.gedcom-fg-canvas.is-space,
+.gedcom-fg-canvas.is-space .gedcom-fg-card,
+.gedcom-fg-canvas.is-space .gedcom-fg-node {
+  cursor: grab;
+}
+
+.gedcom-fg-canvas.is-space.is-dragging,
+.gedcom-fg-canvas.is-moving .gedcom-fg-card,
+.gedcom-fg-canvas.is-moving .gedcom-fg-node {
+  cursor: grabbing;
+}
+
 .gedcom-fg-person.is-moving {
   opacity: 0.92;
 }

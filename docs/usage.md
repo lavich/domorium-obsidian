@@ -209,7 +209,7 @@ work as in the timeline. Choosing a branch, or returning to the whole file, move
 the cards that stay to their new places as the view glides, fading the others in or
 out and bringing the lines back once the cards have arrived; with reduced motion, or
 where more than 400 cards are drawn, the change is immediate. A card selects the person, a node the family, and every
-card and node can be reached and activated from the keyboard.
+card and node can be reached from the keyboard, and activated with Enter or with Space, which acts when it is released and not when a drag with it held moved the graph.
 
 The **Direction** button after **Fit** turns the graph: its menu offers **Top to
 bottom**, **Bottom to top**, **Left to right** and **Right to left**, the oldest
@@ -232,7 +232,7 @@ put it where you want, in any generation or between two; only that card moves, a
 its family's node and lines follow it. A drag on a family's node moves the node
 alone, and its menu, opened by a secondary click or a long press, has **Put the
 node back between the spouses**. Escape puts a card back while you are dragging
-it. With a card focused, the arrow keys move it by a tenth of the space between
+it. With a card or a node focused, the arrow keys move it by a tenth of the space between
 neighbours, and Shift with an arrow by a whole one; a burst of keys is written
 once, after a short pause. A secondary click or a long press on the background
 opens a menu with **Reset arrangement**, which is also a command; it returns the

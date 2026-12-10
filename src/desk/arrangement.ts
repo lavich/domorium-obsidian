@@ -30,7 +30,15 @@ export interface Arrangement extends Places {
   tag: string;
   /** A record of a version this plugin does not know, which it reads as nothing and never writes. */
   foreign: boolean;
-  record: { first: number; last: number; vers: number | null; cards: ReadonlyMap<string, Lines>; nodes: ReadonlyMap<string, Lines> };
+  record: {
+    first: number;
+    last: number;
+    vers: number | null;
+    cards: ReadonlyMap<string, Lines>;
+    nodes: ReadonlyMap<string, Lines>;
+    /** A later `_CARD` or `_FAM` for what an earlier one already places, which the next write removes. */
+    extras: readonly Lines[];
+  };
 }
 
 const NUMBER = /^-?\d+(?:\.\d+)?$/u;
@@ -43,11 +51,16 @@ function parsePlace(value: string | undefined): Place | null {
   return [Number(x), Number(y)];
 }
 
-function readEntries(record: DocumentSymbol, tag: string): { places: Map<string, Place>; lines: Map<string, Lines> } {
+function readEntries(record: DocumentSymbol, tag: string): { places: Map<string, Place>; lines: Map<string, Lines>; extras: Lines[] } {
   const places = new Map<string, Place>();
   const lines = new Map<string, Lines>();
+  const extras: Lines[] = [];
   for (const child of record.children) {
-    if (child.name !== tag || child.detail === undefined || lines.has(child.detail)) {
+    if (child.name !== tag || child.detail === undefined) {
+      continue;
+    }
+    if (lines.has(child.detail)) {
+      extras.push({ line: child.range.start.line, pos: null, last: child.range.end.line });
       continue;
     }
     const pos = child.children.find((line) => line.name === "_POS");
@@ -61,7 +74,7 @@ function readEntries(record: DocumentSymbol, tag: string): { places: Map<string,
       last: child.range.end.line,
     });
   }
-  return { places, lines };
+  return { places, lines, extras };
 }
 
 /** The tags the file's `HEAD.SCHMA` maps to the layout URI, else the plugin's own. */
@@ -100,6 +113,7 @@ export function readArrangement(symbols: readonly DocumentSymbol[]): Arrangement
       vers: vers ? vers.range.end.line : null,
       cards: cards.lines,
       nodes: nodes.lines,
+      extras: [...cards.extras, ...nodes.extras],
     },
   };
 }
@@ -370,6 +384,9 @@ export function arrangementEdit(text: string, version: number, current: Arrangem
   }
   const last = entriesEdits(lines, next.cards, current.record.cards, current.cards, CARD, current.record.vers ?? current.record.first, inserts, edits);
   entriesEdits(lines, next.nodes, current.record.nodes, current.nodes, NODE, last, inserts, edits);
+  for (const extra of current.record.extras) {
+    edits.push(removal(lines, extra.line, extra.last));
+  }
   for (const [after, added] of inserts) {
     edits.push(insertion(lines, after, added));
   }

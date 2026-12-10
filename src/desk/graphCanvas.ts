@@ -421,6 +421,7 @@ export class GraphCanvas {
     this.layout = scene.layout;
     this.markSelectedIds();
     this.arm(null);
+    this.el.classList.toggle("is-movable", this.host.movable?.() === true);
     const built = buildItems(scene, this.doc, (card, far) =>
       cardShape(this.doc, card.placed, card.shown, far, {
         dim: this.misses(card.placed.id),
@@ -1173,12 +1174,11 @@ export class GraphCanvas {
       if (!group) {
         continue;
       }
-      group.querySelectorAll(".gedcom-fg-join").forEach((path, at) => {
-        const join = node.joins[at];
-        if (join) {
-          path.setAttribute("d", polyline(join));
-        }
-      });
+      const handle = group.querySelector(".gedcom-fg-node");
+      group.querySelectorAll(".gedcom-fg-join").forEach((path) => path.remove());
+      for (const join of node.joins) {
+        group.insertBefore(svg(this.doc, "path", "gedcom-fg-join", { d: polyline(join) }), handle);
+      }
       const circle = group.querySelector("circle");
       circle?.setAttribute("cx", String(node.x));
       circle?.setAttribute("cy", String(node.y));

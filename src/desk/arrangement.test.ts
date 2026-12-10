@@ -348,6 +348,14 @@ describe("writing the record", () => {
     expect(text).toContain("1 _CARD @I2@\n2 _POS 2 2\n0 TRLR");
   });
 
+  it("removes a later card for a person the record already places, keeping the first, and its lines", () => {
+    const base = file(HEAD551, ["0 @DMR_LAYOUT@ _DMR_LAYOUT", "1 _VERS 1", "1 _CARD @I1@", "2 _POS 1 1", "1 _CARD @I1@", "2 _POS 2 2", "2 _COLR red", "1 _FAM @F1@", "2 _POS 5 5", "1 _FAM @F1@", "2 _POS 6 6"]);
+    const text = write(base, places({ "@I1@": [1, 1] }, { "@F1@": [5, 5] }));
+
+    expect(text).toContain("0 @DMR_LAYOUT@ _DMR_LAYOUT\n1 _VERS 1\n1 _CARD @I1@\n2 _POS 1 1\n1 _FAM @F1@\n2 _POS 5 5\n0 TRLR");
+    expect(text).not.toMatch(/_COLR|2 2|6 6/u);
+  });
+
   it("adds a person in the file's order, after the person before them", () => {
     const base = file(HEAD551, ["0 @DMR_LAYOUT@ _DMR_LAYOUT", "1 _VERS 1", "1 _CARD @I1@", "2 _POS 1 1", "1 _CARD @I3@", "2 _POS 5 5"]);
     const text = write(base, places({ "@I1@": [1, 1], "@I2@": [2, 2], "@I3@": [5, 5] }));
@@ -388,7 +396,7 @@ describe("a record of a very large file", () => {
       foreign: false,
       cards,
       nodes: new Map(),
-      record: { first: 0, last: 3 + count * 2, vers: 1, cards: entries, nodes: new Map() },
+      record: { first: 0, last: 3 + count * 2, vers: 1, cards: entries, nodes: new Map(), extras: [] },
     };
     const next = places(Object.fromEntries([...cards].slice(0, 5)));
     const text = Array.from({ length: 8 }, () => "0 X").join("\n");

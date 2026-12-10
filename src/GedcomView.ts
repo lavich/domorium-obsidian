@@ -67,7 +67,7 @@ import { HistoryControls } from "./editor/historyControls";
 import { carryCursor } from "./editor/reload";
 import { arrangementEdit, readArrangement, renameEdits, renamedWith, resetEdit, type Places } from "./desk/arrangement";
 import { recordEntries, type GedcomRecord } from "./editor/records";
-import { plural, t } from "./i18n";
+import { plural, t, type MessageKey } from "./i18n";
 import { DESK_MODES, refreshesEditor, type GedcomSettings, type GraphDirection } from "./settingsData";
 import {
   offsetFromPosition,
@@ -769,7 +769,7 @@ export class GedcomView extends TextFileView implements CardTab {
     const at = offsetToPosition(this.editor.state.doc, this.editor.state.selection.main.head);
     const prepared = service.prepareRename(at);
     const current = readArrangement(service.getDocumentSymbols());
-    if (!current || !("ok" in prepared) || !prepared.ok) {
+    if (!current || current.foreign || !("ok" in prepared) || !prepared.ok) {
       return renameReference(this.editor, this.language, newName);
     }
     const renamed = service.rename(at, newName, version);
@@ -802,9 +802,9 @@ export class GedcomView extends TextFileView implements CardTab {
     return this.written(applyWorkspaceEdit(this.editor, edit, this.language.getVersion()));
   }
 
-  private written(applied: boolean): boolean {
+  private written(applied: boolean, notice: MessageKey = "fileGraph.notSaved"): boolean {
     if (!applied) {
-      new Notice(t("fileGraph.notSaved"));
+      new Notice(t(notice));
     }
     return applied;
   }
