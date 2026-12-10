@@ -762,6 +762,46 @@ test.describe("moving cards in the graph of a file", () => {
     expect(await text(page)).toBe(original);
   });
 
+  test("does not blink the dimmed cards when a drop is drawn again, as the tab does a moment later", async ({ page }) => {
+    await mountGraph(page);
+    const target = card(page, "@I12@");
+    const box = await target.locator(".gedcom-fg-card-bg").boundingBox();
+    const at = { x: (box?.x ?? 0) + (box?.width ?? 0) / 2, y: (box?.y ?? 0) + (box?.height ?? 0) / 2 };
+    await page.mouse.move(at.x, at.y);
+    await page.waitForTimeout(400);
+    await expect(page.locator(".gedcom-fg-svg")).toHaveClass(/has-hl/u);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 60, at.y + 30, { steps: 6 });
+    await page.evaluate(() => {
+      const found = { brightest: 0, lit: true, frames: 0 };
+      (window as unknown as { blink: typeof found }).blink = found;
+      const started = performance.now();
+      const sample = (): void => {
+        const svg = document.querySelector(".gedcom-fg-svg");
+        found.lit = found.lit && (svg?.classList.contains("has-hl") ?? false);
+        for (const one of document.querySelectorAll(".gedcom-fg-person:not(.is-on)")) {
+          found.brightest = Math.max(found.brightest, Number(getComputedStyle(one).opacity));
+        }
+        found.frames += 1;
+        if (performance.now() - started < 1400) {
+          requestAnimationFrame(sample);
+        }
+      };
+      requestAnimationFrame(sample);
+    });
+    await page.mouse.up();
+    await page.waitForTimeout(350);
+    await page.evaluate(() => window.graph.setText(window.graph.text()));
+    await page.waitForTimeout(350);
+    await page.evaluate(() => window.graph.setText(window.graph.text()));
+    await page.waitForTimeout(800);
+
+    const found = await page.evaluate(() => (window as unknown as { blink: { brightest: number; lit: boolean; frames: number } }).blink);
+    expect(found.frames).toBeGreaterThan(30);
+    expect(found.lit).toBe(true);
+    expect(found.brightest).toBeLessThan(0.3);
+  });
+
   test("turns the arranged graph without writing, the picture turned and its distances kept", async ({ page }) => {
     await mountGraph(page);
     const at = await centreOf(page, '[data-card="@I12@"] .gedcom-fg-card-bg');

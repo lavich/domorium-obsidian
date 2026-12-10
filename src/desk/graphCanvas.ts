@@ -116,6 +116,45 @@ export function relatedIn(layout: FileGraphLayout, families: Iterable<{ id: stri
   return (id) => near.get(id) ?? new Set([id]);
 }
 
+function sameCard(before: CanvasScene, after: CanvasScene, id: string): boolean {
+  const [a, b] = [before.layout.card.get(id), after.layout.card.get(id)];
+  return (
+    a !== undefined &&
+    b !== undefined &&
+    a.width === b.width &&
+    a.height === b.height &&
+    JSON.stringify(before.card(id)) === JSON.stringify(after.card(id))
+  );
+}
+
+/** Whether two scenes draw the same picture: the same cards at the same places, saying the same, and the same nodes and lines. */
+function sameScene(before: CanvasScene, after: CanvasScene): boolean {
+  const [a, b] = [before.layout, after.layout];
+  if (
+    a.direction !== b.direction ||
+    a.width !== b.width ||
+    a.height !== b.height ||
+    a.focus !== b.focus ||
+    a.cards.length !== b.cards.length ||
+    a.nodes.length !== b.nodes.length ||
+    a.lines.length !== b.lines.length
+  ) {
+    return false;
+  }
+  const same = (x: unknown, y: unknown): boolean => JSON.stringify(x) === JSON.stringify(y);
+  return (
+    a.cards.every((card, at) => {
+      const other = b.cards[at];
+      return other !== undefined && same(card, other) && same(before.card(card.id), after.card(card.id));
+    }) &&
+    a.nodes.every((node, at) => {
+      const other = b.nodes[at];
+      return other !== undefined && same(node, other) && same(before.family(node.family), after.family(node.family));
+    }) &&
+    a.lines.every((line, at) => same(line.points, b.lines[at]?.points) && line.id === b.lines[at]?.id)
+  );
+}
+
 let canvases = 0;
 
 /**
@@ -241,6 +280,11 @@ export class GraphCanvas {
   show(scene: CanvasScene, opening: Opening | null, moved?: Point): void {
     if (opening) {
       this.pending = opening;
+    }
+    if (!opening && !moved && this.scene && sameScene(this.scene, scene)) {
+      this.scene = scene;
+      this.layout = scene.layout;
+      return;
     }
     const motion = opening && "centre" in opening ? beginMotion(this.doc, this.layout, this.drawn, scene.layout) : null;
     this.replace(scene, motion, () => {
@@ -371,6 +415,7 @@ export class GraphCanvas {
     const kept = active && this.el.contains(active)
       ? { id: this.personAt(active), pill: active.hasAttribute("data-branch") }
       : null;
+    const before = this.scene;
     this.scene = scene;
     this.layout = scene.layout;
     this.markSelectedIds();
@@ -387,12 +432,33 @@ export class GraphCanvas {
     this.placedItems = built.placed;
     this.lineItems = built.lines;
     const leaving = new Set(motion?.ghosts);
-    for (const element of this.drawn.values()) {
-      if (!leaving.has(element)) {
-        element.remove();
+    const carried = new Map<string, SVGElement>();
+    for (const [item, element] of this.drawn) {
+      if (item.kind === "card" && !motion && before && this.drawnFar === this.far() && sameCard(before, scene, item.id)) {
+        carried.set(item.id, element);
+      } else if (!leaving.has(element)) {
+        this.refocusing = true;
+        try {
+          element.remove();
+        } finally {
+          this.refocusing = false;
+        }
       }
     }
     this.drawn.clear();
+    for (const item of built.placed) {
+      const element = item.kind === "card" ? carried.get(item.id) : undefined;
+      const card = item.kind === "card" ? scene.layout.card.get(item.id) : undefined;
+      if (element && card) {
+        element.setAttribute("transform", `translate(${card.x},${card.y})`);
+        element.classList.remove("is-moving");
+        this.drawn.set(item, element);
+        carried.delete(item.id);
+      }
+    }
+    for (const element of carried.values()) {
+      element.remove();
+    }
     this.drawnWindow = null;
     if (this.highlighted !== null && !scene.layout.card.has(this.highlighted)) {
       this.highlighted = null;

@@ -1678,6 +1678,48 @@ describe("moving cards", () => {
     expect(tab.text).toBe(CURIE);
   });
 
+  it("keeps the card elements and the light on them when a model draws the same picture", () => {
+    open();
+    drawn.highlight("@I1@");
+    const svg = container.querySelector(".gedcom-fg-svg");
+    const [marie, pierre] = [person("@I1@"), person("@I2@")];
+    const lit = [marie?.getAttribute("class"), pierre?.getAttribute("class")];
+    drawn.show(fileTimelineOf(indexOf(tab.text)), settings);
+    drawn.show(fileTimelineOf(indexOf(tab.text)), settings);
+
+    expect(person("@I1@")).toBe(marie);
+    expect(person("@I2@")).toBe(pierre);
+    expect([person("@I1@")?.getAttribute("class"), person("@I2@")?.getAttribute("class")]).toEqual(lit);
+    expect(svg?.classList.contains("has-hl")).toBe(true);
+  });
+
+  it("keeps the elements of the cards that did not move when one is dropped, the light on, and no card marked as held", () => {
+    open();
+    drawn.highlight("@I1@");
+    const svg = container.querySelector(".gedcom-fg-svg");
+    const others = ["@I1@", "@I2@", "@I9@"].map((xref) => [xref, person(xref)] as const);
+    const k = drawn.view()?.k ?? 1;
+    drag(card("@I12@"), 100 * k, 0);
+
+    for (const [xref, element] of others) {
+      expect(person(xref), xref).toBe(element);
+    }
+    expect(svg?.classList.contains("has-hl")).toBe(true);
+    expect(container.querySelector(".is-moving")).toBeNull();
+    expect(screen("@I12@")).not.toBeNull();
+  });
+
+  it("keeps the light on while a card that changed is drawn again", () => {
+    open();
+    drawn.highlight("@I2@");
+    const renamed = CURIE.replace("1 NAME Marie /Skłodowska-Curie/", "1 NAME Marya /Skłodowska-Curie/");
+    drawn.show(fileTimelineOf(indexOf(renamed)), settings);
+
+    expect(container.querySelector(".gedcom-fg-svg")?.classList.contains("has-hl")).toBe(true);
+    expect(person("@I2@")?.classList.contains("is-hl")).toBe(true);
+    expect(container.textContent).toContain("Marya");
+  });
+
   it("shows the text an undo brings back at once, though the model of the write never came", () => {
     open(CURIE, "TB", false);
     const before = screens();
