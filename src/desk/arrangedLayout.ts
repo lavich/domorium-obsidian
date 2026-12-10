@@ -23,7 +23,8 @@ const cellOf = (x: number, y: number): number => (x + 32768) * 65536 + (y + 3276
 
 class Occupancy {
   private readonly cells: Spots = new Map();
-  private readonly tried = new Map<string, number>();
+  /** For each line of cards, the stretches along it where a card would overlap one, merged. */
+  private readonly blocked = new Map<number, [number, number][]>();
   private count = 0;
 
   constructor(private readonly across: number, private readonly along: number) {}
@@ -37,6 +38,50 @@ class Occupancy {
     } else {
       this.cells.set(key, [[at[0], at[1]]]);
     }
+    this.block(Math.round(at[1] * 10), at[0] - this.across - CLEAR, at[0] + this.across + CLEAR);
+  }
+
+  private block(line: number, from: number, to: number): void {
+    const stretches = this.blocked.get(line) ?? [];
+    let low = 0;
+    let high = stretches.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((stretches[middle]?.[1] ?? 0) <= from) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    let end = low;
+    let [start, finish] = [from, to];
+    while (end < stretches.length && (stretches[end]?.[0] ?? Infinity) < finish) {
+      start = Math.min(start, stretches[end]?.[0] ?? start);
+      finish = Math.max(finish, stretches[end]?.[1] ?? finish);
+      end += 1;
+    }
+    stretches.splice(low, end - low, [start, finish]);
+    this.blocked.set(line, stretches);
+  }
+
+  /** The stretch of the line that holds `x`, where one does. */
+  private stretchAt(line: number, x: number): [number, number] | undefined {
+    const stretches = this.blocked.get(line);
+    if (!stretches) {
+      return undefined;
+    }
+    let low = 0;
+    let high = stretches.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((stretches[middle]?.[1] ?? 0) <= x) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    const found = stretches[low];
+    return found && found[0] < x ? found : undefined;
   }
 
   taken(at: Place): boolean {
@@ -53,19 +98,38 @@ class Occupancy {
     return false;
   }
 
-  /** The nearest spot to `at` along its row, in whole units, that no card overlaps. */
+  /**
+   * The nearest spot to `at` along its row, in whole units, that no card overlaps, the right
+   * one where two are as near. Where the stretches of the row that cards cover are known, a
+   * spot inside one is passed over to the first past it, which is what keeps a crowd of people
+   * from walking over the same packed run each.
+   */
   clear(at: Place): Place {
     const base: Place = [tenth(at[0]), tenth(at[1])];
-    const key = `${base[0]},${base[1]}`;
-    for (let step = this.tried.get(key) ?? 0; step < 2 * this.count + 4; step += 1) {
-      const by = (step % 2 === 1 ? 1 : -1) * Math.ceil(step / 2);
-      const spot: Place = [tenth(base[0] + by), base[1]];
-      if (!this.taken(spot)) {
-        this.tried.set(key, step);
-        return spot;
+    const line = Math.round(base[1] * 10);
+    const most = 2 * this.count + 4;
+    const spot = (by: number): Place => [tenth(base[0] + by), base[1]];
+    const free = (direction: 1 | -1): number => {
+      let by = 0;
+      for (let tries = 0; tries < most; tries += 1) {
+        const x = base[0] + by * direction;
+        const stretch = this.stretchAt(line, x);
+        if (stretch) {
+          by = Math.max(by + 1, Math.ceil(direction > 0 ? stretch[1] - base[0] - 1e-9 : base[0] - stretch[0] - 1e-9));
+        } else if (this.taken(spot(by * direction))) {
+          by += 1;
+        } else {
+          return by;
+        }
       }
+      return most;
+    };
+    const toRight = free(1);
+    if (toRight === 0) {
+      return base;
     }
-    return base;
+    const toLeft = free(-1);
+    return toLeft < toRight ? spot(-toLeft) : toRight < most ? spot(toRight) : base;
   }
 }
 

@@ -346,12 +346,12 @@ describe("an arranged file of which little is placed, or turned, or a drag in it
   const input = graphInputOf(model, {});
   const first = model.people.keys().next().value as string;
 
-  it("lays out 10 000 people of whom one has a place in under 3 000 ms", () => {
+  it("lays out 10 000 people of whom one has a place in under 1 000 ms", () => {
     const started = performance.now();
     const layout = arrangedLayout(model, input, { cards: new Map([[first, [0, 0]]]), nodes: new Map() }, "TB");
 
     expect(layout.cards).toHaveLength(input.cards.length);
-    expect(performance.now() - started).toBeLessThan(3_000);
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 
   it("lays out 3 000 people turned to run sideways about as fast as upright, a drag's families faster still", () => {

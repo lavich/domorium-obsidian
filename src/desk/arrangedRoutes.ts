@@ -25,6 +25,7 @@ const leastOf = (values: readonly number[]): number => {
 const BEND = 60;
 const MOST_IN_THE_WAY = 30;
 const MOST_DETOURS = 150;
+const CROSSINGS_COUNTED = 4;
 
 type Entry = "top" | "bottom" | "left" | "right";
 type Exit = "vertical" | "horizontal";
@@ -46,50 +47,77 @@ export function tidy(points: Point[]): Point[] {
   return kept;
 }
 
+/** The cards by the band of the picture they stand in, each band sorted along it, so that what a line passes through is found without walking the length of the line. */
 class Cards {
-  private readonly cells = new Map<string, GraphCard[]>();
+  private readonly bands = new Map<number, GraphCard[]>();
+  private widest = 0;
 
   constructor(cards: readonly GraphCard[]) {
     for (const card of cards) {
-      for (let x = Math.floor(card.x / UNIT); x <= Math.floor(right(card) / UNIT); x += 1) {
-        for (let y = Math.floor(card.y / UNIT); y <= Math.floor(bottom(card) / UNIT); y += 1) {
-          this.cells.set(`${x},${y}`, [...(this.cells.get(`${x},${y}`) ?? []), card]);
+      this.widest = Math.max(this.widest, card.width);
+      for (let band = Math.floor(card.y / UNIT); band <= Math.floor(bottom(card) / UNIT); band += 1) {
+        const held = this.bands.get(band);
+        if (held) {
+          held.push(card);
+        } else {
+          this.bands.set(band, [card]);
+        }
+      }
+    }
+    for (const held of this.bands.values()) {
+      held.sort((a, b) => a.x - b.x);
+    }
+  }
+
+  /** Visits the cards whose boxes meet the box, until `visit` says to stop. */
+  private scan(left: number, far: number, top: number, low: number, visit: (card: GraphCard) => boolean): void {
+    for (let band = Math.floor(top / UNIT); band <= Math.floor(low / UNIT); band += 1) {
+      const held = this.bands.get(band);
+      if (!held) {
+        continue;
+      }
+      let [from, to] = [0, held.length];
+      while (from < to) {
+        const middle = (from + to) >> 1;
+        if ((held[middle]?.x ?? 0) < left - this.widest) {
+          from = middle + 1;
+        } else {
+          to = middle;
+        }
+      }
+      for (let at = from; at < held.length; at += 1) {
+        const card = held[at] as GraphCard;
+        if (card.x >= far) {
+          break;
+        }
+        if (right(card) > left && card.y < low && bottom(card) > top && visit(card)) {
+          return;
         }
       }
     }
   }
 
-  /** The cards a path passes through, those named in `except` apart. */
-  crossed(points: readonly Point[], except: ReadonlySet<string>): Set<GraphCard> {
+  /** The cards a path passes through, those named in `except` apart, counted no further than `most`. */
+  crossed(points: readonly Point[], except: ReadonlySet<string>, most = Infinity): Set<GraphCard> {
     const hit = new Set<GraphCard>();
-    points.forEach((from, at) => {
-      const to = points[at + 1];
-      if (!to) {
-        return;
-      }
-      const [left, top, far, low] = [Math.min(from[0], to[0]), Math.min(from[1], to[1]), Math.max(from[0], to[0]), Math.max(from[1], to[1])];
-      for (let x = Math.floor(left / UNIT); x <= Math.floor(far / UNIT); x += 1) {
-        for (let y = Math.floor(top / UNIT); y <= Math.floor(low / UNIT); y += 1) {
-          for (const card of this.cells.get(`${x},${y}`) ?? []) {
-            if (!except.has(card.id) && left < right(card) && far > card.x && top < bottom(card) && low > card.y) {
-              hit.add(card);
-            }
-          }
+    for (let at = 0; at + 1 < points.length && hit.size < most; at += 1) {
+      const [from, to] = [points[at] as Point, points[at + 1] as Point];
+      this.scan(Math.min(from[0], to[0]), Math.max(from[0], to[0]), Math.min(from[1], to[1]), Math.max(from[1], to[1]), (card) => {
+        if (!except.has(card.id)) {
+          hit.add(card);
         }
-      }
-    });
+        return hit.size >= most;
+      });
+    }
     return hit;
   }
 
   within(area: Box): GraphCard[] {
     const found = new Set<GraphCard>();
-    for (let x = Math.floor(area.x / UNIT); x <= Math.floor(right(area) / UNIT); x += 1) {
-      for (let y = Math.floor(area.y / UNIT); y <= Math.floor(bottom(area) / UNIT); y += 1) {
-        for (const card of this.cells.get(`${x},${y}`) ?? []) {
-          found.add(card);
-        }
-      }
-    }
+    this.scan(area.x, right(area), area.y, bottom(area), (card) => {
+      found.add(card);
+      return false;
+    });
     return [...found];
   }
 }
@@ -294,12 +322,14 @@ export function routeLines(
       }
       const channel = start + (sign * reach) / 2;
       const options = run.children.map((one) => shapes(run, one.to, channel));
-      const passes = (one: Run["children"][number], path: Point[]): Set<GraphCard> =>
-        among.crossed(path, new Set([...own, one.id]));
+      const crossing = run.children.map((one, index) => {
+        const except = new Set([...own, one.id]);
+        return (options[index] ?? []).map((path) => among.crossed(path, except, CROSSINGS_COUNTED).size);
+      });
       let chosen = 0;
       let fewest = Infinity;
       for (let at = 0; at < run.exits.length; at += 1) {
-        const total = run.children.reduce((sum, one, index) => sum + passes(one, options[index]?.[at] ?? []).size, 0);
+        const total = crossing.reduce((sum, counts) => sum + (counts[at] ?? 0), 0);
         if (total < fewest) {
           fewest = total;
           chosen = at;
@@ -307,7 +337,7 @@ export function routeLines(
       }
       run.children.forEach((one, index) => {
         let points = options[index]?.[chosen] ?? [];
-        if (detours < MOST_DETOURS && passes(one, points).size > 0) {
+        if (detours < MOST_DETOURS && (crossing[index]?.[chosen] ?? 0) > 0) {
           detours += 1;
           const area = { x: Math.min(run.from[0], one.to[0]) - UNIT, y: Math.min(run.from[1], one.to[1]) - UNIT, width: Math.abs(run.from[0] - one.to[0]) + 2 * UNIT, height: Math.abs(run.from[1] - one.to[1]) + 2 * UNIT };
           const round = detour(run.from, one.to, run.entry, among.within(area).filter((other) => other.id !== one.id && !own.has(other.id)));
