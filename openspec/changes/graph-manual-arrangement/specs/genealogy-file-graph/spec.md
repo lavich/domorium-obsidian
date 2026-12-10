@@ -28,7 +28,7 @@ The graph SHALL still be moved:
 - by the wheel and the trackpad as the requirement on moving about the graph says.
 
 While a person's card has the keyboard focus in the graph of the whole file, an arrow
-key SHALL move that card a quarter of a unit of the arrangement in the arrow's direction,
+key SHALL move that card a tenth of a unit of the arrangement in the arrow's direction,
 as the graph is drawn, and a whole unit with Shift;
 the moves SHALL be written as one move when no arrow has been pressed for 700
 milliseconds, the card SHALL keep the focus, and assistive technology SHALL be told the

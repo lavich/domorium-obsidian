@@ -16,7 +16,7 @@ every card of the whole file's graph, and of each family node the reader moved:
 1 _CARD @I1@
 2 _POS 0 0
 1 _CARD @I12@
-2 _POS 3.25 -1.5
+2 _POS 3.3 -1.5
 1 _FAM @F3@
 2 _POS 1.5 0.5
 ```
@@ -47,7 +47,8 @@ The places SHALL be written so that a program that draws cards of any size can d
 the same arrangement without this plugin:
 
 - `_POS` SHALL hold two numbers separated by one space, `x y`, each written with at
-  most two digits after the point, no exponent and no `-0`.
+  most one digit after the point, no exponent and no `-0`: a place is a multiple of a
+  tenth of the unit.
 - `0 0` SHALL be the origin all places share; only their differences carry meaning.
 - `x` SHALL run along the generations, increasing toward the end of a row, and `y`
   across them, increasing toward the younger generations, both in one abstract unit, so
@@ -68,8 +69,12 @@ The declaration of the tag SHALL name `https://domorium.com/gedcom/layout`, wher
 form is described.
 
 #### Scenario: Another card size
-- **WHEN** a program that takes 240 as its coefficient reads `2 _POS 3.25 -1.5`
-- **THEN** it draws the centre of that card 780 toward the end of the row from the origin and 360 toward the older generations
+- **WHEN** a program that takes 240 as its coefficient reads `2 _POS 3.3 -1.5`
+- **THEN** it draws the centre of that card 792 toward the end of the row from the origin and 360 toward the older generations
+
+#### Scenario: Neighbours one unit apart
+- **WHEN** three cards stand at `1 1`, `2 1` and `3 1` and a fourth at `2 2`
+- **THEN** the three stand side by side in one row with a gap between each two, the fourth below the middle one with room between the rows for the lines
 
 #### Scenario: Turned, the same record
 - **WHEN** the reader turns the graph of an arranged file from top to bottom to left to right
@@ -122,13 +127,14 @@ change no line outside the record and its declaration.
 ### Requirement: The first move keeps the whole picture
 
 The first move of a card or node in a file with no layout record SHALL write the place
-of every card as the whole file's graph shows it at that moment, the moved card or node at
-its new place, so that no other card moves on the screen. The nodes and lines SHALL then
+of every card as the whole file's graph shows it at that moment, rounded to a tenth of
+the unit, the moved card or node at its new place, so that no other card moves on the
+screen by more than half a tenth of the unit. The nodes and lines SHALL then
 be drawn as an arranged file draws them, and can change their shape.
 
 #### Scenario: Nothing else moves
 - **WHEN** the reader moves Irène's card in a file with no layout record
-- **THEN** every other card stands on the screen where it stood before the move, and the record gives each the place it stands at
+- **THEN** every other card stands on the screen within 8 pixels of where it stood before the move, and the record gives each the place it stands at
 
 ### Requirement: An arranged file is drawn from its places
 

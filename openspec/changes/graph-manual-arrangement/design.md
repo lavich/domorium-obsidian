@@ -47,20 +47,20 @@ The automatic layout's guarantees — generations in rows, lanes, no overlap —
 
 ### The first move freezes the picture the reader sees
 
-On the first drop in a file with no record, the board takes the whole file's current layout, converts every card's centre to a place relative to the centre of the root's card (`rows[0]`, the root the layout used), sets the dropped card's or node's place, and writes them all. No card moves on screen; the lines and nodes switch to the arranged drawing. The whole-file layout is already held when the graph shows the whole file; in a branch no card can be moved, so a first move never needs a layout the board does not have.
+On the first drop in a file with no record, the board takes the whole file's current layout, converts every card's centre to a place relative to the centre of the root's card (`rows[0]`, the root the layout used), sets the dropped card's or node's place, and writes them all. Each card snaps to its place rounded to a tenth, at most 8 pixels away, and no other moves; the lines and nodes switch to the arranged drawing. The whole-file layout is already held when the graph shows the whole file; in a branch no card can be moved, so a first move never needs a layout the board does not have.
 
 Every later write also writes each card the arranged layout placed itself, at its drawn place, so a move cannot shift a card the reader did not touch by changing which spots are free.
 
 ### Places are converted at the edges
 
-`src/desk/arrangement.ts` exports `placeOf(point, geometry, direction)` and `pointOf(place, geometry, direction)`: the inverse of `orient` then a division by `U` on both axes, and back. A drop converts the card's centre on release and snaps the card to the rounded place at once, so the write never moves it; drawing converts each place.
+`src/desk/arrangement.ts` exports `placeOf(point, geometry, direction)` and `pointOf(place, geometry, direction)`: the inverse of `orient` then a division by `U` on both axes, and back. A drop converts the card's centre on release and snaps the card to the place rounded to a tenth at once, so the write never moves it; drawing converts each place.
 
 ### Reading and writing the record
 
 `src/desk/arrangement.ts`, pure and without DOM:
 
 - `readArrangement(text, symbols)` finds the first `_DMR_LAYOUT` record among the document's top-level symbols and reads its lines: `_VERS` (a record of another version is returned as foreign and never written), each `_CARD` and `_FAM` with its `_POS`, and the line ranges of each, keeping unknown lines.
-- `arrangementEdit(text, current, next, eol)` composes a `WorkspaceEdit`: for an existing record, one text edit per card whose `_POS` text changed, one insertion per new card at its place in the file's order of people, and removals for cards of people gone; for a new record, one insertion before `0 TRLR` or at the end, and in a file whose `GEDC.VERS` starts with `7`, a `2 TAG` line at the end of `HEAD.SCHMA` or `1 SCHMA` with it at the end of `HEAD`. Numbers have at most two decimals and never `-0`. The line terminator is the document's.
+- `arrangementEdit(text, current, next, eol)` composes a `WorkspaceEdit`: for an existing record, one text edit per card whose `_POS` text changed, one insertion per new card at its place in the file's order of people, and removals for cards of people gone; for a new record, one insertion before `0 TRLR` or at the end, and in a file whose `GEDC.VERS` starts with `7`, a `2 TAG` line at the end of `HEAD.SCHMA` or `1 SCHMA` with it at the end of `HEAD`. Numbers have at most one decimal and never `-0`. The line terminator is the document's.
 - `resetEdit(text, current)` removes the record, its declaration where no other layout record remains, and an emptied `SCHMA`.
 - `renameEdits(current, from, to)` returns the edits that rewrite the `_CARD` or `_FAM` naming `from`.
 
@@ -88,7 +88,7 @@ A branch of an arranged file is drawn by `arrangedLayout` from the record, restr
 
 `GraphInput` asks its host `grab(event)` on a press. The canvas answers with a person's id when the press is with the primary button, pen or a single touch on a card, the graph shows the whole file, and Space is not held. A grab captures the pointer on the card's element, moves the card's element by a transform while dragging, and calls `drop(id, centre)` or, on Escape, `cancel(id)`. Below the existing `DRAG` threshold a grab ends as the click or the tap it was, the two-tap model on touch included. The middle button (with `preventDefault` against autoscroll) and Space held start a pan wherever they press; Space is tracked by a keydown and keyup listener on the canvas's window while the pointer is over the canvas, so it works without the canvas having the focus. A second touch during a grab cancels it and turns into the pinch. A secondary click and a long press without movement open the graph's menu through the host's `menu` — on a node, its own menu with **Put the node back between the spouses**. A press on a node grabs it the way a press on a card does.
 
-Space activates a focused card on keyup, and only if no drag happened while it was held; it is ignored when the target is the search field. Arrow keys on a focused person's card move it by a quarter of a unit, a whole one with Shift, and the board writes one move 700 ms after the last key; an `aria-live` region announces the move.
+Space activates a focused card on keyup, and only if no drag happened while it was held; it is ignored when the target is the search field. Arrow keys on a focused person's card move it by a tenth of a unit, a whole one with Shift, and the board writes one move 700 ms after the last key; an `aria-live` region announces the move.
 
 ### The record hidden from the reader
 
