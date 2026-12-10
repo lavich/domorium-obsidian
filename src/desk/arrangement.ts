@@ -310,7 +310,11 @@ function entriesEdits(
       edits.push(removal(lines, held.line, held.last));
     }
   }
-  return Math.max(anchor, ...[...current.values()].map((held) => held.last));
+  let furthest = anchor;
+  for (const held of current.values()) {
+    furthest = held.last > furthest ? held.last : furthest;
+  }
+  return furthest;
 }
 
 function newRecord(lines: readonly string[], next: Places): TextEdit[] {

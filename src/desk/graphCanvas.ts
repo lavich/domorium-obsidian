@@ -208,6 +208,7 @@ export class GraphCanvas {
   private travelTimer: number | null = null;
   private readonly live: HTMLElement;
   private dragged: { grab: Grab; from: Point } | null = null;
+  private previewing: { grab: Grab; centre: Point; frame: number } | null = null;
   private spaceDown: Element | null = null;
 
   /** The canvas joins `root` where it stands; its tooltip and popover are placed inside `root`. */
@@ -1133,9 +1134,30 @@ export class GraphCanvas {
       element.setAttribute("transform", `translate(${card.x + dx / k},${card.y + dy / k})`);
       element.classList.add("is-moving");
     }
-    const made = this.host.preview?.(grab, centre);
-    if (made) {
-      this.restyle(made);
+    if (this.previewing) {
+      this.previewing.grab = grab;
+      this.previewing.centre = centre;
+      return;
+    }
+    const view = this.doc.defaultView ?? window;
+    this.previewing = {
+      grab,
+      centre,
+      frame: view.requestAnimationFrame(() => {
+        const asked = this.previewing;
+        this.previewing = null;
+        const made = asked && this.host.preview?.(asked.grab, asked.centre);
+        if (made) {
+          this.restyle(made);
+        }
+      }),
+    };
+  }
+
+  private stopPreview(): void {
+    if (this.previewing) {
+      (this.doc.defaultView ?? window).cancelAnimationFrame(this.previewing.frame);
+      this.previewing = null;
     }
   }
 
@@ -1177,6 +1199,7 @@ export class GraphCanvas {
       return;
     }
     const before = this.layout;
+    this.stopPreview();
     this.host.moved?.(grab, [from[0] + dx / k, from[1] + dy / k]);
     if (this.layout === before) {
       this.putBack();
@@ -1184,6 +1207,7 @@ export class GraphCanvas {
   }
 
   private putBack(): void {
+    this.stopPreview();
     this.dragged = null;
     if (this.scene) {
       this.replace(this.scene, null, () => undefined);

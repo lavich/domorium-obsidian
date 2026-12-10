@@ -340,3 +340,53 @@ describe("larger and larger arranged files", () => {
     }
   }
 }, 60_000);
+
+describe("an arranged file of which little is placed, or turned, or a drag in it", () => {
+  const model = buildFileTimeline(indexOf(tangled(10_000)), 2026);
+  const input = graphInputOf(model, {});
+  const first = model.people.keys().next().value as string;
+
+  it("lays out 10 000 people of whom one has a place in under 3 000 ms", () => {
+    const started = performance.now();
+    const layout = arrangedLayout(model, input, { cards: new Map([[first, [0, 0]]]), nodes: new Map() }, "TB");
+
+    expect(layout.cards).toHaveLength(input.cards.length);
+    expect(performance.now() - started).toBeLessThan(3_000);
+  });
+
+  it("lays out 3 000 people turned to run sideways about as fast as upright, a drag's families faster still", () => {
+    const small = buildFileTimeline(indexOf(tangled(3_000)), 2026);
+    const wide = graphInputOf(small, {});
+    const automatic = runLayout(wide);
+    const root = automatic.card.get(small.rows[0] ?? "");
+    const origin: Point = root ? centre(root) : [0, 0];
+    const cards = new Map(automatic.cards.map((one) => [one.id, placeOf(centre(one), origin, "TB")]));
+    const time = (direction: Direction, only?: ReadonlySet<string>): number => {
+      const started = performance.now();
+      arrangedLayout(small, wide, { cards, nodes: new Map() }, direction, only);
+      return performance.now() - started;
+    };
+
+    expect(time("LR")).toBeLessThan(800);
+    expect(time("RL")).toBeLessThan(800);
+    expect(time("LR", new Set(wide.families.slice(0, 3).map((one) => one.id)))).toBeLessThan(250);
+  });
+
+  it("takes no more points than a spread can hold, of 70 000 people", () => {
+    const text = ["0 HEAD", ...Array.from({ length: 70_000 }, (_, at) => `0 @P${at}@ INDI`), "0 TRLR", ""].join("\n");
+    const huge = buildFileTimeline(indexOf(text), 2026);
+    const cards = new Map(Array.from({ length: 70_000 }, (_, at): [string, Place] => [`@P${at}@`, [at % 200, Math.floor(at / 200)]]));
+
+    expect(arrangedLayout(huge, graphInputOf(huge, {}), { cards, nodes: new Map() }, "TB").cards).toHaveLength(70_000);
+  }, 120_000);
+
+  it("places a person added since where it does in every direction", () => {
+    const given = places({ A: [0, 0], B: [1, 0], C: [0.5, 1] });
+    const spots = (["TB", "BT", "LR", "RL"] as const).map((direction) => {
+      const layout = arrange(FAMILY, given, direction);
+      return placeOf(centre(card(layout, "D")), layout.origin as Point, direction).map((one) => Math.round(one * 1000) / 1000);
+    });
+
+    expect(spots.every((one) => one[0] === spots[0]?.[0] && one[1] === spots[0]?.[1])).toBe(true);
+  });
+});

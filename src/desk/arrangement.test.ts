@@ -377,6 +377,27 @@ describe("writing the record", () => {
   });
 });
 
+describe("a record of a very large file", () => {
+  it("is edited, where it holds more entries than a spread can take", () => {
+    const count = 150_000;
+    const entries = new Map(Array.from({ length: count }, (_, at) => [`@P${at}@`, { line: 2 + at * 2, pos: 3 + at * 2, last: 3 + at * 2 }] as const));
+    const cards = new Map(Array.from({ length: count }, (_, at): [string, Place] => [`@P${at}@`, [at, 0]]));
+    const current: Arrangement = {
+      id: "@DMR_LAYOUT@",
+      tag: "_DMR_LAYOUT",
+      foreign: false,
+      cards,
+      nodes: new Map(),
+      record: { first: 0, last: 3 + count * 2, vers: 1, cards: entries, nodes: new Map() },
+    };
+    const next = places(Object.fromEntries([...cards].slice(0, 5)));
+    const text = Array.from({ length: 8 }, () => "0 X").join("\n");
+
+    expect(() => arrangementEdit(text, 1, current, { cards: new Map([...cards]), nodes: new Map() })).not.toThrow();
+    expect(next.cards.size).toBe(5);
+  });
+});
+
 describe("resetting the record", () => {
   it("restores a 7.0 file with no SCHMA byte for byte after a first write", () => {
     const before = file(HEAD7);

@@ -354,7 +354,8 @@ export class FileGraphBoard {
     if (!model || !drawn || !next || model.people.size > PREVIEW_MOST) {
       return null;
     }
-    const layout = arrangedLayout(model, graphInputOf(model, WHOLE_FILE), next, this.direction);
+    const families = new Set(grab.node ? [grab.id] : [...model.families.values()].filter((family) => family.spouses.includes(grab.id) || family.children.includes(grab.id)).map((family) => family.xref));
+    const layout = arrangedLayout(model, graphInputOf(model, WHOLE_FILE), next, this.direction, families);
     const from = layout.origin;
     const to = this.originOf(drawn);
     if (!from || !to) {
@@ -362,7 +363,6 @@ export class FileGraphBoard {
     }
     const [dx, dy] = [to[0] - from[0], to[1] - from[1]];
     const shift = ([x, y]: Point): Point => [x + dx, y + dy];
-    const families = new Set(grab.node ? [grab.id] : [...model.families.values()].filter((family) => family.spouses.includes(grab.id) || family.children.includes(grab.id)).map((family) => family.xref));
     return {
       nodes: layout.nodes.filter((node) => families.has(node.family)).map((node) => ({ ...node, x: node.x + dx, y: node.y + dy, joins: node.joins.map((join) => join.map(shift)) })),
       lines: layout.lines.filter((line) => families.has(line.family)).map((line) => ({ ...line, points: line.points.map(shift) })),

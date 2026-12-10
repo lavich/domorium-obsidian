@@ -17,25 +17,33 @@ const CLEAR = 0.1;
 const ZERO = { distance: 0, crossings: 0, overlap: 0, generation: 0, cluster: 0, displacement: 0, total: 0 };
 const NODE_RADIUS = 11;
 
-type Spots = Map<string, [number, number][]>;
+type Spots = Map<number, [number, number][]>;
+
+const cellOf = (x: number, y: number): number => (x + 32768) * 65536 + (y + 32768);
 
 class Occupancy {
   private readonly cells: Spots = new Map();
+  private readonly tried = new Map<string, number>();
   private count = 0;
 
   constructor(private readonly across: number, private readonly along: number) {}
 
   add(at: Place): void {
     this.count += 1;
-    const key = `${Math.floor(at[0])},${Math.floor(at[1])}`;
-    this.cells.set(key, [...(this.cells.get(key) ?? []), [at[0], at[1]]]);
+    const key = cellOf(Math.floor(at[0]), Math.floor(at[1]));
+    const held = this.cells.get(key);
+    if (held) {
+      held.push([at[0], at[1]]);
+    } else {
+      this.cells.set(key, [[at[0], at[1]]]);
+    }
   }
 
   taken(at: Place): boolean {
     const [cx, cy] = [Math.floor(at[0]), Math.floor(at[1])];
     for (let x = cx - 1; x <= cx + 1; x += 1) {
       for (let y = cy - 1; y <= cy + 1; y += 1) {
-        for (const [ox, oy] of this.cells.get(`${x},${y}`) ?? []) {
+        for (const [ox, oy] of this.cells.get(cellOf(x, y)) ?? []) {
           if (Math.abs(ox - at[0]) < this.across + CLEAR && Math.abs(oy - at[1]) < this.along + CLEAR) {
             return true;
           }
@@ -48,14 +56,76 @@ class Occupancy {
   /** The nearest spot to `at` along its row, in whole units, that no card overlaps. */
   clear(at: Place): Place {
     const base: Place = [tenth(at[0]), tenth(at[1])];
-    for (let step = 0; step < 2 * this.count + 4; step += 1) {
+    const key = `${base[0]},${base[1]}`;
+    for (let step = this.tried.get(key) ?? 0; step < 2 * this.count + 4; step += 1) {
       const by = (step % 2 === 1 ? 1 : -1) * Math.ceil(step / 2);
       const spot: Place = [tenth(base[0] + by), base[1]];
       if (!this.taken(spot)) {
+        this.tried.set(key, step);
         return spot;
       }
     }
     return base;
+  }
+}
+
+/** The cards placed in one generation, by where they stand along the row. */
+class Generation {
+  private readonly xs: number[] = [];
+  private readonly ys: number[] = [];
+  private total = 0;
+
+  add([x, y]: Place): void {
+    let low = 0;
+    let high = this.xs.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((this.xs[middle] ?? 0) <= x) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    this.xs.splice(low, 0, x);
+    this.ys.splice(low, 0, y);
+    this.total += y;
+  }
+
+  get size(): number {
+    return this.xs.length;
+  }
+
+  get meanY(): number {
+    return this.total / this.xs.length;
+  }
+
+  /** The card nearest `x` along the row. */
+  nearest(x: number): Place | undefined {
+    let low = 0;
+    let high = this.xs.length;
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if ((this.xs[middle] ?? 0) < x) {
+        low = middle + 1;
+      } else {
+        high = middle;
+      }
+    }
+    const [before, after] = [low - 1, low];
+    const left = this.xs[before];
+    const right = this.xs[after];
+    if (left === undefined && right === undefined) {
+      return undefined;
+    }
+    const useLeft = right === undefined || (left !== undefined && Math.abs(left - x) <= Math.abs(right - x));
+    const at = useLeft ? before : after;
+    return [this.xs[at] ?? 0, this.ys[at] ?? 0];
+  }
+
+  /** The card furthest along the row. */
+  last(): Place | undefined {
+    const at = this.xs.length - 1;
+    return at < 0 ? undefined : [this.xs[at] ?? 0, this.ys[at] ?? 0];
   }
 }
 
@@ -65,12 +135,15 @@ const mean = (values: readonly number[]): number => values.reduce((sum, one) => 
 function placesOf(model: FileTimeline, given: Places, across: number, along: number): Map<string, Place> {
   const at = new Map<string, Place>();
   const room = new Occupancy(across, along);
-  const rows = new Map<number, string[]>();
+  const rows = new Map<number, Generation>();
   const rowOf = (xref: string): number => model.generations.get(xref) ?? 0;
   const settle = (xref: string, place: Place): void => {
     at.set(xref, place);
     room.add(place);
-    rows.set(rowOf(xref), [...(rows.get(rowOf(xref)) ?? []), xref]);
+    const row = rowOf(xref);
+    const held = rows.get(row) ?? new Generation();
+    held.add(place);
+    rows.set(row, held);
   };
   for (const xref of model.people.keys()) {
     const place = given.cards.get(xref);
@@ -81,20 +154,14 @@ function placesOf(model: FileTimeline, given: Places, across: number, along: num
   const placed = (xrefs: readonly string[]): Place[] =>
     xrefs.map((one) => at.get(one)).filter((one): one is Place => one !== undefined);
   const level = (row: number, x: number): number | undefined => {
-    let nearest: Place | undefined;
-    for (const one of placed(rows.get(row) ?? [])) {
-      if (!nearest || Math.abs(one[0] - x) < Math.abs(nearest[0] - x)) {
-        nearest = one;
-      }
-    }
+    const nearest = rows.get(row)?.nearest(x);
     if (nearest) {
       return nearest[1];
     }
     let found: { row: number; y: number } | undefined;
     for (const [other, list] of rows) {
-      const spots = placed(list);
-      if (spots.length > 0 && (!found || Math.abs(other - row) < Math.abs(found.row - row))) {
-        found = { row: other, y: mean(spots.map((one) => one[1])) + (row - other) };
+      if (list.size > 0 && (!found || Math.abs(other - row) < Math.abs(found.row - row))) {
+        found = { row: other, y: list.meanY + (row - other) };
       }
     }
     return found?.y;
@@ -122,17 +189,27 @@ function placesOf(model: FileTimeline, given: Places, across: number, along: num
       base = y === undefined ? undefined : [x, y];
     }
     if (!base) {
-      let last: Place | undefined;
-      for (const one of placed(rows.get(row) ?? [])) {
-        if (!last || one[0] >= last[0]) {
-          last = one;
-        }
-      }
+      const last = rows.get(row)?.last();
       base = last ? [last[0] + 1, last[1]] : [0, level(row, 0) ?? row];
     }
     settle(person.xref, room.clear(base));
   }
   return at;
+}
+
+/** The least and greatest of each coordinate, by a loop: a file of tens of thousands of people has more points than a spread can take. */
+function extent(points: readonly Point[]): [number, number, number, number] {
+  if (points.length === 0) {
+    return [0, 0, 0, 0];
+  }
+  let [minX, minY, maxX, maxY] = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const [x, y] of points) {
+    minX = x < minX ? x : minX;
+    minY = y < minY ? y : minY;
+    maxX = x > maxX ? x : maxX;
+    maxY = y > maxY ? y : maxY;
+  }
+  return [minX, minY, maxX, maxY];
 }
 
 /** The stretches at right angles from a card to a point it does not stand on, leaving by the edge that faces it. */
@@ -170,9 +247,11 @@ export function arrangedLayout(
   input: GraphInput,
   places: Places,
   direction: Direction,
+  only?: ReadonlySet<string>,
 ): FileGraphLayout {
   const g = geometryOf({ ...DEFAULT_OPTIONS, direction });
-  const spots = placesOf(model, places, g.across / UNIT, g.along / UNIT);
+  const upright = geometryOf({ ...DEFAULT_OPTIONS, direction: "TB" });
+  const spots = placesOf(model, places, upright.across / UNIT, upright.along / UNIT);
   const cards: GraphCard[] = input.cards.flatMap((card) => {
     const place = spots.get(card.id);
     return place
@@ -189,6 +268,9 @@ export function arrangedLayout(
   const card = new Map(cards.map((one) => [one.id, one]));
   const nodes: GraphNode[] = [];
   for (const family of input.families) {
+    if (only && !only.has(family.id)) {
+      continue;
+    }
     const spouses = family.spouses.map((id) => card.get(id)).filter((one): one is GraphCard => one !== undefined);
     const [one, other, ...rest] = spouses;
     if (!one || !other) {
@@ -209,21 +291,20 @@ export function arrangedLayout(
     });
   }
   const node = new Map(nodes.map((one) => [one.family, one]));
-  const lines = routeLines(input, cards, card, node);
+  const lines = routeLines(input, cards, card, node, only);
   const everyPoint = [
     ...cards.flatMap((one): Point[] => [[one.x, one.y], [right(one), bottom(one)]]),
     ...nodes.flatMap((one): Point[] => [[one.x - NODE_RADIUS, one.y - NODE_RADIUS], [one.x + NODE_RADIUS, one.y + NODE_RADIUS], ...one.joins.flat()]),
     ...lines.flatMap((one) => one.points),
   ];
-  const minX = everyPoint.length > 0 ? Math.min(...everyPoint.map((one) => one[0])) : 0;
-  const minY = everyPoint.length > 0 ? Math.min(...everyPoint.map((one) => one[1])) : 0;
+  const [minX, minY, maxX, maxY] = extent(everyPoint);
   const shift = ([x, y]: Point): Point => [x - minX, y - minY];
   const placedCards = cards
     .map((one) => ({ ...one, x: one.x - minX, y: one.y - minY }))
     .sort((a, b) => (spots.get(a.id)?.[1] ?? 0) - (spots.get(b.id)?.[1] ?? 0) || (spots.get(a.id)?.[0] ?? 0) - (spots.get(b.id)?.[0] ?? 0));
   const placedNodes = nodes.map((one) => ({ ...one, x: one.x - minX, y: one.y - minY, joins: one.joins.map((join) => join.map(shift)) }));
-  const width = everyPoint.length > 0 ? Math.max(...everyPoint.map((one) => one[0])) - minX : 0;
-  const height = everyPoint.length > 0 ? Math.max(...everyPoint.map((one) => one[1])) - minY : 0;
+  const width = maxX - minX;
+  const height = maxY - minY;
   const straight: FileGraphLayout = {
     cards: placedCards,
     card: new Map(placedCards.map((one) => [one.id, one])),

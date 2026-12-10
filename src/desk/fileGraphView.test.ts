@@ -1429,6 +1429,10 @@ describe("turning the graph", () => {
 });
 
 describe("moving cards", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   let tab: TextTab;
   let drawn: FileGraphBoard;
   let settings: GraphSettings;
@@ -1651,11 +1655,12 @@ describe("moving cards", () => {
     stay(before, []);
   });
 
-  it("draws the lines of the dragged card's families with it before the drop", () => {
+  it("draws the lines of the dragged card's families with it before the drop, once a frame", async () => {
     open();
     const line = (): string | null => container.querySelector(".gedcom-fg-line[data-child='@I12@']")?.getAttribute("d") ?? null;
     const was = line();
     drag(card("@I12@"), 0, 300, false);
+    await frame();
 
     expect(was).not.toBeNull();
     expect(line()).not.toBe(was);

@@ -14,8 +14,17 @@ export const centreX = (box: Box): number => box.x + box.width / 2;
 export const centreY = (box: Box): number => box.y + box.height / 2;
 
 const MARGIN = 10;
+
+const leastOf = (values: readonly number[]): number => {
+  let found = Infinity;
+  for (const value of values) {
+    found = value < found ? value : found;
+  }
+  return found;
+};
 const BEND = 60;
-const MOST_IN_THE_WAY = 60;
+const MOST_IN_THE_WAY = 30;
+const MOST_DETOURS = 150;
 
 type Entry = "top" | "bottom" | "left" | "right";
 type Exit = "vertical" | "horizontal";
@@ -212,11 +221,16 @@ export function routeLines(
   cards: readonly GraphCard[],
   card: ReadonlyMap<string, GraphCard>,
   node: ReadonlyMap<string, GraphNode>,
+  only?: ReadonlySet<string>,
 ): GraphLine[] {
   const among = new Cards(cards);
   const lines: GraphLine[] = [];
   const counts = new Map<string, number>();
+  let detours = 0;
   for (const family of input.families) {
+    if (only && !only.has(family.id)) {
+      continue;
+    }
     const parents = family.spouses.filter((id) => card.has(id));
     const joined = node.get(family.id);
     const runs = new Map<string, Run>();
@@ -261,9 +275,24 @@ export function routeLines(
     const own = joined ? new Set<string>() : new Set(parents.slice(0, 1));
     for (const run of runs.values()) {
       const vertical = run.entry === "top" || run.entry === "bottom";
-      const reach = Math.min(...run.children.map((one) => Math.abs(vertical ? one.to[1] - run.from[1] : one.to[0] - run.from[0])));
       const sign = run.entry === "top" || run.entry === "left" ? 1 : -1;
-      const channel = (vertical ? run.from[1] : run.from[0]) + (sign * reach) / 2;
+      const axis = vertical ? 1 : 0;
+      let start = run.from[axis];
+      if (joined) {
+        for (const id of parents) {
+          const parent = card.get(id);
+          if (parent) {
+            const edge = vertical ? (sign > 0 ? bottom(parent) : parent.y) : sign > 0 ? right(parent) : parent.x;
+            start = sign > 0 ? Math.max(start, edge) : Math.min(start, edge);
+          }
+        }
+      }
+      let reach = leastOf(run.children.map((one) => sign * (one.to[axis] - start)));
+      if (reach <= 0) {
+        start = run.from[axis];
+        reach = leastOf(run.children.map((one) => sign * (one.to[axis] - start)));
+      }
+      const channel = start + (sign * reach) / 2;
       const options = run.children.map((one) => shapes(run, one.to, channel));
       const passes = (one: Run["children"][number], path: Point[]): Set<GraphCard> =>
         among.crossed(path, new Set([...own, one.id]));
@@ -278,7 +307,8 @@ export function routeLines(
       }
       run.children.forEach((one, index) => {
         let points = options[index]?.[chosen] ?? [];
-        if (passes(one, points).size > 0) {
+        if (detours < MOST_DETOURS && passes(one, points).size > 0) {
+          detours += 1;
           const area = { x: Math.min(run.from[0], one.to[0]) - UNIT, y: Math.min(run.from[1], one.to[1]) - UNIT, width: Math.abs(run.from[0] - one.to[0]) + 2 * UNIT, height: Math.abs(run.from[1] - one.to[1]) + 2 * UNIT };
           const round = detour(run.from, one.to, run.entry, among.within(area).filter((other) => other.id !== one.id && !own.has(other.id)));
           points = round ?? points;
