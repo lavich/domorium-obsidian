@@ -555,4 +555,15 @@ describe("the layout record", () => {
     }
     expect(index.record("@DMR_LAYOUT@")).toBeUndefined();
   });
+
+  it("hides the record under a tag the file maps to the URI, and reads it", () => {
+    const text = CURIE
+      .replace("2 VERS 7.0", "2 VERS 7.0\n1 SCHMA\n2 TAG _DL https://domorium.com/gedcom/layout")
+      .replace("0 TRLR", "0 @X@ _DL\n1 _VERS 1\n1 _CARD @I1@\n2 _POS 1 2\n0 TRLR");
+    const index = indexOf(text);
+
+    expect(index.arrangement?.cards.get("@I1@")).toEqual([1, 2]);
+    expect(index.lists.other).toEqual(curieIndex().lists.other);
+    expect(index.record("@X@")).toBeUndefined();
+  });
 });

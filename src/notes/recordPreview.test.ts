@@ -81,4 +81,10 @@ describe("the layout record", () => {
 
     expect(recordPreview(text, "@DMR_LAYOUT@")).toEqual({ kind: "missing", xref: "@DMR_LAYOUT@" });
   });
+
+  it("has none under a tag the file maps to the URI", () => {
+    const text = FILE.replace("2 VERS 7.0", "2 VERS 7.0\n1 SCHMA\n2 TAG _DL https://domorium.com/gedcom/layout").replace("0 TRLR", "0 @X@ _DL\n1 _VERS 1\n0 TRLR");
+
+    expect(recordPreview(text, "@X@")).toEqual({ kind: "missing", xref: "@X@" });
+  });
 });

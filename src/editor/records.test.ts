@@ -58,6 +58,14 @@ describe("the records a file offers to jump to", () => {
     expect(recordEntries(symbols, true).map((record) => record.tag)).toContain("_DMR_LAYOUT");
   });
 
+  it("leaves out a layout record under a tag the file maps to the URI", () => {
+    const text = SAMPLE.replace("2 VERS 7.0", "2 VERS 7.0\n1 SCHMA\n2 TAG _DL https://domorium.com/gedcom/layout").replace("0 TRLR", "0 @X@ _DL\n1 _VERS 1\n0 TRLR");
+    const symbols = new GedcomLanguageService(text).getDocumentSymbols();
+
+    expect(recordEntries(symbols).map((record) => record.tag)).toEqual(["HEAD", "INDI", "FAM", "SOUR", "TRLR"]);
+    expect(recordEntries(symbols, true).find((record) => record.layout)?.tag).toBe("_DL");
+  });
+
   it("is empty for a file with nothing in it", () => {
     expect(records("")).toEqual([]);
   });

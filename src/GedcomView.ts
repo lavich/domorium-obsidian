@@ -65,7 +65,7 @@ import {
 } from "./editor/history";
 import { HistoryControls } from "./editor/historyControls";
 import { carryCursor } from "./editor/reload";
-import { arrangementEdit, LAYOUT_TAG, readArrangement, renameEdits, renamedWith, resetEdit, type Places } from "./desk/arrangement";
+import { arrangementEdit, readArrangement, renameEdits, renamedWith, resetEdit, type Places } from "./desk/arrangement";
 import { recordEntries, type GedcomRecord } from "./editor/records";
 import { plural, t } from "./i18n";
 import { DESK_MODES, refreshesEditor, type GedcomSettings, type GraphDirection } from "./settingsData";
@@ -851,7 +851,7 @@ export class GedcomView extends TextFileView implements CardTab {
       recordEntries(this.language.update(doc).getDocumentSymbols(), true),
     );
     const found = recordAtLine(boundaries, doc.lineAt(selection.main.head).number - 1);
-    return found?.tag === LAYOUT_TAG ? undefined : found;
+    return found?.layout ? undefined : found;
   }
 
   private setMode(mode: DeskMode, source: ModeSource = "program"): void {

@@ -30,12 +30,22 @@ of the centre of its node. All places SHALL share one origin, `0 0`, which the f
 write puts at the centre of the card the whole file is laid out around at that moment,
 and which no later move shifts, whichever card moves.
 
+The record SHALL be found by the URI `https://domorium.com/gedcom/layout`: it is the first
+top-level record with an identifier whose tag the file's `HEAD.SCHMA` maps to that URI,
+so that a program that renamed the tag still finds it, and where no tag maps to that URI,
+the first with the tag `_DMR_LAYOUT`. A new record SHALL be written with the tag
+`_DMR_LAYOUT`; an existing record SHALL be rewritten under whatever tag it has.
+
 The record's identifier SHALL be `@DMR_LAYOUT@`, or, where another record already has
 that identifier, the first of `@DMR_LAYOUT2@`, `@DMR_LAYOUT3@`, … that none has.
 
 #### Scenario: The record after a first move
 - **WHEN** the reader moves Irène's card in the graph of `curie.ged`, a file with no layout record
 - **THEN** the file holds `0 @DMR_LAYOUT@ _DMR_LAYOUT` with `1 _VERS 1` and a `_CARD` with a `_POS` for each of the seventeen people, one of them reading `0 0`, and no `_FAM`
+
+#### Scenario: A tag another program renamed
+- **WHEN** the file's `HEAD.SCHMA` holds `2 TAG _DL https://domorium.com/gedcom/layout`, the file holds `0 @X@ _DL` with its cards, and the reader moves a card
+- **THEN** the graph is drawn from that record, the move rewrites its `_POS` line in place under `_DL`, and no `_DMR_LAYOUT` record is written
 
 #### Scenario: An identifier already taken
 - **WHEN** a file already has a record `@DMR_LAYOUT@` that is not a layout record, and the reader moves a card
@@ -102,7 +112,8 @@ be left as they are.
 In a file whose `HEAD.GEDC.VERS` is a 7 version, the tag SHALL be declared in
 `HEAD.SCHMA` as `2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout`, under the file's
 `SCHMA` where it has one, else under a new `1 SCHMA` at the end of `HEAD`. A declaration
-already present, whatever its URI, SHALL be left as it is. A 5.5.1 file, and a file that
+already present, whatever its URI, SHALL be left as it is; a record under the tag
+`_DMR_LAYOUT` whose declaration is missing SHALL get it at the next write. A 5.5.1 file, and a file that
 states no version, SHALL get no declaration.
 
 Writing the record SHALL add no error or warning to the file's diagnostics, and SHALL
@@ -167,9 +178,10 @@ along the turned axes.
 
 Where the record has no `_CARD` naming a person of the file, the whole file SHALL be laid
 out as if it had no record, and the next move SHALL write it afresh as a first move does.
-A `_CARD` or `_FAM` that names no person or family of the file, a second one for the same
-person or family, and a `_POS` that is missing or is not two numbers SHALL be read as
-absent, and the next write SHALL write those people afresh and leave those nodes out.
+A `_CARD` or `_FAM` that names no person or family of the file, and a `_POS` that is
+missing or is not two numbers SHALL be read as absent, and the next write SHALL write those
+people afresh and leave those nodes out. A second `_CARD` or `_FAM` for the same person or
+family SHALL be read as absent and removed by the next write, the first being kept.
 
 #### Scenario: An edit elsewhere
 - **WHEN** the reader adds a child to a family in Source in an arranged file
@@ -267,7 +279,7 @@ saved to the file and why.
 ### Requirement: Reset removes the record
 
 **Reset arrangement** SHALL remove the layout record and, in a GEDCOM 7 file, the
-`TAG _DMR_LAYOUT` declaration where no other layout record remains, with the `SCHMA`
+declaration of its tag where no other record with that tag remains, with the `SCHMA`
 it stood under where that is then empty, as one change of the text; the whole file
 SHALL then be laid out as without an arrangement.
 

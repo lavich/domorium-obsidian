@@ -26,6 +26,8 @@ interface Lines {
 
 export interface Arrangement extends Places {
   id: string;
+  /** The tag the record has, which another program may have renamed. */
+  tag: string;
   /** A record of a version this plugin does not know, which it reads as nothing and never writes. */
   foreign: boolean;
   record: { first: number; last: number; vers: number | null; cards: ReadonlyMap<string, Lines>; nodes: ReadonlyMap<string, Lines> };
@@ -62,9 +64,23 @@ function readEntries(record: DocumentSymbol, tag: string): { places: Map<string,
   return { places, lines };
 }
 
-/** The first layout record among a document's top-level symbols. */
+/** The tags the file's `HEAD.SCHMA` maps to the layout URI, else the plugin's own. */
+export function layoutTags(symbols: readonly DocumentSymbol[]): ReadonlySet<string> {
+  const schma = symbols.find((symbol) => symbol.name === "HEAD")?.children.find((line) => line.name === "SCHMA");
+  const found = new Set<string>();
+  for (const line of schma?.children ?? []) {
+    const [tag, uri] = line.name === "TAG" ? (line.detail ?? "").trim().split(/\s+/u) : [];
+    if (tag && uri === LAYOUT_URI) {
+      found.add(tag);
+    }
+  }
+  return found.size > 0 ? found : new Set([LAYOUT_TAG]);
+}
+
+/** The first layout record among a document's top-level symbols that has an identifier. */
 export function readArrangement(symbols: readonly DocumentSymbol[]): Arrangement | null {
-  const record = symbols.find((symbol) => symbol.name === LAYOUT_TAG && symbol.detail !== undefined);
+  const tags = layoutTags(symbols);
+  const record = symbols.find((symbol) => tags.has(symbol.name) && symbol.detail !== undefined);
   if (!record?.detail) {
     return null;
   }
@@ -74,6 +90,7 @@ export function readArrangement(symbols: readonly DocumentSymbol[]): Arrangement
   const nodes = readEntries(record, "_FAM");
   return {
     id: record.detail,
+    tag: record.name,
     foreign,
     cards: foreign ? new Map() : cards.places,
     nodes: foreign ? new Map() : nodes.places,
@@ -192,7 +209,7 @@ interface Head {
   schma: { first: number; last: number; tag: number | null } | null;
 }
 
-function headOf(lines: readonly string[]): Head | null {
+function headOf(lines: readonly string[], layout: string = LAYOUT_TAG): Head | null {
   const first = find(lines, 0, lines.length - 1, 0, "HEAD");
   if (first === null) {
     return null;
@@ -207,7 +224,7 @@ function headOf(lines: readonly string[]): Head | null {
     let tag: number | null = null;
     for (let at = schmaFirst + 1; at <= schmaLast; at += 1) {
       const found = outline(lines[at]);
-      if (found?.level === 2 && found.tag === "TAG" && found.value.split(/\s+/u)[0] === LAYOUT_TAG) {
+      if (found?.level === 2 && found.tag === "TAG" && found.value.split(/\s+/u)[0] === layout) {
         tag = at;
         break;
       }
@@ -341,6 +358,12 @@ export function arrangementEdit(text: string, version: number, current: Arrangem
   }
   const inserts = new Map<number, string[]>();
   const edits: TextEdit[] = [];
+  const head = current.tag === LAYOUT_TAG ? headOf(lines) : null;
+  if (head?.seven && head.schma && head.schma.tag === null) {
+    edits.push(insertion(lines, head.schma.last, [`2 TAG ${LAYOUT_TAG} ${LAYOUT_URI}`]));
+  } else if (head?.seven && !head.schma) {
+    edits.push(insertion(lines, head.last, ["1 SCHMA", `2 TAG ${LAYOUT_TAG} ${LAYOUT_URI}`]));
+  }
   const last = entriesEdits(lines, next.cards, current.record.cards, current.cards, CARD, current.record.vers ?? current.record.first, inserts, edits);
   entriesEdits(lines, next.nodes, current.record.nodes, current.nodes, NODE, last, inserts, edits);
   for (const [after, added] of inserts) {
@@ -355,9 +378,9 @@ export function resetEdit(text: string, version: number, current: Arrangement): 
   const edits: TextEdit[] = [removal(lines, current.record.first, current.record.last)];
   const others = lines.filter((line) => {
     const found = outline(line);
-    return found?.level === 0 && found.tag === LAYOUT_TAG;
+    return found?.level === 0 && found.tag === current.tag;
   }).length;
-  const schma = headOf(lines)?.schma;
+  const schma = headOf(lines, current.tag)?.schma;
   if (others <= 1 && schma?.tag != null) {
     const alone = schma.tag === schma.first + 1 && schma.last === schma.tag;
     edits.push(alone ? removal(lines, schma.first, schma.last) : removal(lines, schma.tag, schma.tag));

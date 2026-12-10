@@ -17,6 +17,7 @@ The user's decisions, in their words and by date:
 - 2026-12-08, on the family node: «может просто узел только двигается без людей?» — a node is dragged on its own; on selecting several cards: a marquee with Shift held on the background («Shift + тянуть фон»), in the next change («Следующим изменением»).
 - 2026-12-10, restating the rule: «если у карточки нет координаты, то применять к ней алгоритм и помогать поставить, после чего сохранить координаты, а иначе по выделенным координатам располагать»; asked when the places the algorithm chose are written, «При первом движении»; asked again where they live, «Отдельная запись (как в плане)».
 
+- 2026-12-10, after the format page's review: «По URI, иначе по тегу» — the record is found by the URI its tag is mapped to in `HEAD.SCHMA`, else by the tag `_DMR_LAYOUT`; the plugin writes `_DMR_LAYOUT` for a new record and rewrites an existing one under its own tag.
 - 2026-12-10, on the numbers: «пусть будут дробные и по умолчанию в каждое целое число может уместиться карточка и еще должно остаться место между карточками … Двигать их можно на 0.1» — a unit is a card and the gap to its neighbour, places are written to a tenth, and a card moves in tenths; the goal, «взять эти универсальные координаты и с помощью коэффициентов использовать в другом просмотрщике».
 
 The proposed scope:

@@ -31,12 +31,14 @@ While a person's card has the keyboard focus in the graph of the whole file, an 
 key SHALL move that card a tenth of a unit of the arrangement in the arrow's direction,
 as the graph is drawn, and a whole unit with Shift;
 the moves SHALL be written as one move when no arrow has been pressed for 700
-milliseconds, the card SHALL keep the focus, and assistive technology SHALL be told the
-card was moved.
+milliseconds, the card SHALL keep the focus, and assistive technology SHALL be told that
+the card was moved, by name and without coordinates. The same keys SHALL move a focused
+family node. An undo or a redo SHALL write a burst not yet written first.
 
 A secondary click on the canvas, and a long press that does not move on a touch screen,
-SHALL open the graph's menu, which SHALL hold **Reset arrangement** while the file holds
-an arrangement. **Reset arrangement** SHALL also be a command, available while the active
+SHALL open the graph's menu, in a branch as well, which SHALL hold **Reset arrangement**
+while the file holds an arrangement; the menu of a long press SHALL open when the finger
+is lifted, and lifting it SHALL choose nothing. **Reset arrangement** SHALL also be a command, available while the active
 GEDCOM tab is in Graph mode and its file holds an arrangement.
 
 #### Scenario: Moving a card
@@ -68,7 +70,7 @@ GEDCOM tab is in Graph mode and its file holds an arrangement.
 - **THEN** Irène's card stands where it stood, and the file is byte for byte what it was
 
 #### Scenario: By the keyboard
-- **WHEN** Irène's card has the focus in a graph running from top to bottom, and the reader presses the right arrow four times and waits
+- **WHEN** Irène's card has the focus in a graph running from top to bottom, and the reader presses the right arrow ten times and waits
 - **THEN** Irène's card stands one unit further to the right, the file changed once, and Irène's card still has the focus
 
 #### Scenario: In a branch

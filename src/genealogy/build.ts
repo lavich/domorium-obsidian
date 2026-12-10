@@ -1,6 +1,6 @@
 import type { DocumentSymbol } from "@domorium/language-service";
 
-import { LAYOUT_TAG, readArrangement } from "../desk/arrangement";
+import { layoutTags, readArrangement } from "../desk/arrangement";
 
 import type { DateReading } from "./dates";
 import { collectCitations } from "./citations";
@@ -62,8 +62,9 @@ function ownValue(language: IndexSource, symbol: DocumentSymbol): string | undef
 /** Target → the records pointing at it, a record without an identifier under a key of its own. */
 function pointersOf(symbols: readonly DocumentSymbol[]): Map<string, Set<string>> {
   const into = new Map<string, Set<string>>();
+  const layout = layoutTags(symbols);
   symbols.forEach((symbol, at) => {
-    if (symbol.name === LAYOUT_TAG) {
+    if (layout.has(symbol.name)) {
       return;
     }
     const owner = symbol.name === "HEAD" ? HEADER_ID : symbol.detail !== undefined && IDENTIFIER.test(symbol.detail) ? symbol.detail : `#${at}`;
@@ -120,8 +121,9 @@ export function buildIndex(language: IndexSource): GenealogyIndex {
   const lists: RecordLists = { media: [], notes: [], repositories: [], other: [] };
   const ownValues = new Map<string, string>();
 
+  const layout = layoutTags(symbols);
   for (const symbol of symbols) {
-    if (symbol.name === LAYOUT_TAG) {
+    if (layout.has(symbol.name)) {
       continue;
     }
     const xref = symbol.detail !== undefined && IDENTIFIER.test(symbol.detail) ? symbol.detail : undefined;

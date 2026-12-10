@@ -105,6 +105,65 @@ describe("reading the layout record", () => {
   });
 });
 
+describe("finding the record by its URI", () => {
+  const RENAMED_HEAD = [...HEAD7, "1 SCHMA", "2 TAG _DL https://domorium.com/gedcom/layout"];
+  const RENAMED = ["0 @X@ _DL", "1 _VERS 1", "1 _CARD @I1@", "2 _POS 3.3 -1.5"];
+
+  it("reads a record under the tag the file maps to the URI", () => {
+    const arrangement = read(file(RENAMED_HEAD, RENAMED));
+
+    expect(arrangement?.tag).toBe("_DL");
+    expect(arrangement?.id).toBe("@X@");
+    expect(arrangement?.cards.get("@I1@")).toEqual([3.3, -1.5]);
+  });
+
+  it("reads the first record with an identifier under a mapped tag, ahead of one under the plugin's own tag", () => {
+    const text = file(RENAMED_HEAD, ["0 _DL", "1 _VERS 1"], ["0 @DMR_LAYOUT@ _DMR_LAYOUT", "1 _VERS 1", "1 _CARD @I2@", "2 _POS 9 9"], RENAMED);
+
+    expect(read(text)?.id).toBe("@X@");
+  });
+
+  it("reads the plugin's own tag where no tag maps to the URI", () => {
+    const head = [...HEAD7, "1 SCHMA", "2 TAG _DL https://example.com/other"];
+
+    expect(read(file(head, RECORD))?.tag).toBe("_DMR_LAYOUT");
+    expect(read(file(head, RENAMED))).toBeNull();
+  });
+
+  it("rewrites the record in place under its own tag", () => {
+    const text = write(file(RENAMED_HEAD, RENAMED), places({ "@I1@": [1, 1], "@I2@": [2, 2] }));
+
+    expect(text).toContain("0 @X@ _DL\n1 _VERS 1\n1 _CARD @I1@\n2 _POS 1 1\n1 _CARD @I2@\n2 _POS 2 2\n0 TRLR");
+    expect(text).not.toContain("_DMR_LAYOUT");
+  });
+
+  it("removes the record and the declaration of its tag on reset", () => {
+    const text = file(RENAMED_HEAD, RENAMED);
+    const tab = new TextTab(text);
+    tab.apply(resetEdit(tab.text, tab.version, read(text) as Arrangement));
+
+    expect(tab.text).toBe(file(HEAD7));
+  });
+
+  it("writes a new record as _DMR_LAYOUT, and declares it beside a mapped tag with no record", () => {
+    const text = write(file(RENAMED_HEAD), places({ "@I1@": [1, 1] }));
+
+    expect(text).toContain("0 @DMR_LAYOUT@ _DMR_LAYOUT");
+    expect(text).toContain("2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout");
+  });
+
+  it("restores a declaration that was deleted, on the next write", () => {
+    const text = write(file(HEAD7, RECORD), places({ "@I1@": [1, 1], "@I2@": [0, 0] }, { "@F1@": [1.5, 0.5] }));
+
+    expect(text).toContain("1 SCHMA\n2 TAG _DMR_LAYOUT https://domorium.com/gedcom/layout");
+    expect(problems(text)).toEqual(problems(file(HEAD7, RECORD)).filter((one) => !one.startsWith("VAL008")));
+  });
+
+  it("leaves a 5.5.1 file with a record and no declaration as it is", () => {
+    expect(write(file(HEAD551, RECORD), places({ "@I1@": [3.3, -1.5], "@I2@": [0, 0] }, { "@F1@": [1.5, 0.5] }))).not.toContain("SCHMA");
+  });
+});
+
 describe("places and pixels", () => {
   const origin: [number, number] = [100, 200];
   const DIRECTIONS: Direction[] = ["TB", "BT", "LR", "RL"];
