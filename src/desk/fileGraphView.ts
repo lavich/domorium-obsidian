@@ -1,7 +1,7 @@
 import { searchOver, type FloatingSearch } from "./floatingSearch";
 import { BranchScopeBar, readBranchScope, sameBranch, type BranchScope } from "./branchScope";
 import { arrangedLayout } from "./arrangedLayout";
-import { placeOf, samePlaces, snap, type Place, type Places } from "./arrangement";
+import { placeOf, samePlaces, snap, tenth, type Place, type Places } from "./arrangement";
 import { fileGraphOf, graphInputOf, placesOf, type Direction, type FileGraphLayout, type Point } from "./fileGraph";
 import type { FileTimeline } from "./fileTimeline";
 import { paintStyle } from "./surnameHue";
@@ -18,7 +18,7 @@ import {
 import type { Grab } from "./graphInput";
 import type { GraphLine, GraphNode } from "./fileGraph";
 import { familyTitle, lifelineYears, personName } from "./labels";
-import { t } from "../i18n";
+import { plural, t } from "../i18n";
 
 export { polyline, fitText, ZOOM, type GraphView, type GraphWindow } from "./graphCanvas";
 
@@ -85,6 +85,8 @@ export class FileGraphBoard {
   private local: Places | null = null;
   private refused: { base: Places | null } | null = null;
   private burst: number | null = null;
+  /** The cards selected apart from the record, kept by the canvas that draws them. */
+  private group: ReadonlySet<string> = new Set();
 
   constructor(
     parent: HTMLElement,
@@ -105,6 +107,9 @@ export class FileGraphBoard {
       moved: (grab, centre) => this.moved(grab, centre),
       nudged: (grab, dx, dy) => this.nudged(grab, dx, dy),
       choices: (grab) => this.choices(grab),
+      grouped: (ids) => {
+        this.group = ids;
+      },
     }, {
       setIcon: (element, icon) => this.host.setIcon(element, icon),
       menu: (choices, at) => this.host.menu(choices, at),
@@ -120,6 +125,9 @@ export class FileGraphBoard {
     this.catchUp(model);
     const scoped = !sameBranch(scope, this.scope);
     const turned = direction !== this.direction;
+    if (!first && (scoped || turned)) {
+      this.canvas.clearGroup();
+    }
     if (!first && !scoped && !turned && model === this.model) {
       return;
     }
@@ -149,6 +157,7 @@ export class FileGraphBoard {
     if (direction === this.direction || !model) {
       return;
     }
+    this.canvas.clearGroup();
     if (!inSight) {
       this.turnTo(direction);
       this.canvas.waitForSize();
@@ -244,6 +253,7 @@ export class FileGraphBoard {
       return;
     }
     const centre = next.focus ?? this.scope.focus;
+    this.canvas.clearGroup();
     this.scope = next;
     this.relayout({ centre });
     const view = this.canvas.view();
@@ -277,6 +287,11 @@ export class FileGraphBoard {
   dispose(): void {
     this.flush();
     this.canvas.dispose();
+  }
+
+  /** Empties the selection of several cards, as another mode or file does. */
+  clearGroup(): void {
+    this.canvas.clearGroup();
   }
 
   private originOf(layout: FileGraphLayout): Point | null {
@@ -337,7 +352,25 @@ export class FileGraphBoard {
       }
     }
     const moved = snap(placeOf(centre, origin, this.direction));
-    (grab.node ? nodes : cards).set(grab.id, moved);
+    const before = cards.get(grab.id);
+    if (!grab.node && before && this.group.has(grab.id)) {
+      const by: Place = [moved[0] - before[0], moved[1] - before[1]];
+      const carry = (place: Place): Place => [tenth(place[0] + by[0]), tenth(place[1] + by[1])];
+      for (const xref of this.group) {
+        const place = cards.get(xref);
+        if (place) {
+          cards.set(xref, carry(place));
+        }
+      }
+      for (const [xref, place] of [...nodes]) {
+        const spouses = model.families.get(xref)?.spouses ?? [];
+        if (spouses.length > 0 && spouses.every((one) => this.group.has(one))) {
+          nodes.set(xref, carry(place));
+        }
+      }
+    } else {
+      (grab.node ? nodes : cards).set(grab.id, moved);
+    }
     return this.inFileOrder({ cards, nodes }, model);
   }
 
@@ -354,7 +387,8 @@ export class FileGraphBoard {
     if (!model || !drawn || !next || model.people.size > PREVIEW_MOST) {
       return null;
     }
-    const families = new Set(grab.node ? [grab.id] : [...model.families.values()].filter((family) => family.spouses.includes(grab.id) || family.children.includes(grab.id)).map((family) => family.xref));
+    const moving = grab.node ? [] : this.group.has(grab.id) ? [...this.group] : [grab.id];
+    const families = new Set(grab.node ? [grab.id] : [...model.families.values()].filter((family) => moving.some((one) => family.spouses.includes(one) || family.children.includes(one))).map((family) => family.xref));
     const layout = arrangedLayout(model, graphInputOf(model, WHOLE_FILE), next, this.direction, families);
     const from = layout.origin;
     const to = this.originOf(drawn);
@@ -373,6 +407,13 @@ export class FileGraphBoard {
     const next = this.placesWith(grab, centre);
     if (next) {
       this.commit(next);
+      this.announceMany(grab);
+    }
+  }
+
+  private announceMany(grab: Grab): void {
+    if (!grab.node && this.group.size >= 2 && this.group.has(grab.id)) {
+      this.canvas.announce(plural("fileGraph.movedMany", this.group.size));
     }
   }
 
@@ -395,6 +436,10 @@ export class FileGraphBoard {
     this.local = next;
     this.burst = view.setTimeout(() => this.flush(), NUDGE_WAIT);
     this.relayout(null);
+    if (!grab.node && this.group.size >= 2 && this.group.has(grab.id)) {
+      this.announceMany(grab);
+      return;
+    }
     const place = (grab.node ? next.nodes : next.cards).get(grab.id);
     const person = model.people.get(grab.id);
     const family = model.families.get(grab.id);

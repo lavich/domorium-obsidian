@@ -236,6 +236,19 @@
   "fileGraph.resetArrangement": "Сбросить расстановку",
   "fileGraph.putNodeBack": "Вернуть узел между супругами",
   "fileGraph.moved": "{name}: карточка перемещена",
+  "fileGraph.clearSelection": "Снять выделение",
+  "fileGraph.movedMany": {
+    "one": "Перемещена {count} карточка",
+    "few": "Перемещены {count} карточки",
+    "many": "Перемещено {count} карточек",
+    "other": "Перемещено {count} карточки"
+  },
+  "fileGraph.selected": {
+    "one": "Выбрана {count}",
+    "few": "Выбрано {count}",
+    "many": "Выбрано {count}",
+    "other": "Выбрано {count}"
+  },
   "fileGraph.notSaved": "Расстановку не удалось сохранить в файле. Она остаётся на графе, пока вкладка не закрыта.",
   "fileGraph.notReset": "Расстановку не удалось удалить из файла.",
   "command.resetArrangement": "Сбросить расстановку графа",

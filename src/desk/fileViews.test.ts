@@ -130,6 +130,21 @@ describe("the views of a tab", () => {
     expect(all(".gedcom-ft-life")).toHaveLength(17);
   });
 
+  it("forgets the cards selected together in the graph when it is left for another mode", () => {
+    const tab = views();
+    tab.show("graph", index, {});
+    for (const xref of ["@I1@", "@I2@"]) {
+      const target = card(xref);
+      target?.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, pointerId: 1, pointerType: "mouse", shiftKey: true }));
+      target?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 1, pointerType: "mouse", shiftKey: true }));
+    }
+    expect(all(".is-grouped")).toHaveLength(2);
+    tab.show("timeline", index, {});
+    tab.show("graph", index, tab.memory());
+
+    expect(all(".is-grouped")).toHaveLength(0);
+  });
+
   it("lays the graph out once for one reading of the file", () => {
     const tab = views();
     tab.show("graph", index, {});

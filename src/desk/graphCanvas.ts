@@ -74,6 +74,8 @@ export interface GraphCanvasHost {
   moved?(grab: Grab, centre: Point): void;
   /** An arrow key moved the grabbed one by this much in the layout's coordinates. */
   nudged?(grab: Grab, dx: number, dy: number): void;
+  /** The cards selected apart from the record, as they stand now. */
+  grouped?(ids: ReadonlySet<string>): void;
   /** What a secondary click or a long press on a node, or on the background where `grab` is null, offers. */
   choices?(grab: Grab | null): MenuChoice[];
 }
@@ -190,6 +192,9 @@ export class GraphCanvas {
   private current: string | null = null;
   private selected: string | null = null;
   private selectedIds = new Set<string>();
+  private group = new Set<string>();
+  private readonly groupEl: HTMLElement;
+  private marqueeEl: HTMLElement | null = null;
   private size = { width: 0, height: 0 };
   private transform: { x: number; y: number; k: number } | null = null;
   private glideTimer: number | null = null;
@@ -246,10 +251,18 @@ export class GraphCanvas {
       dragged: (grab, dx, dy) => this.drag(grab, dx, dy),
       dropped: (grab, dx, dy) => this.drop(grab, dx, dy),
       cancelled: () => this.putBack(),
+      modified: (event) => this.modifiedPress(event),
+      toggled: (event) => this.toggleCard(event),
+      marquee: (from, to) => this.drawMarquee(from, to),
+      marqueed: (from, to) => this.endMarquee(from, to),
+      marqueeCancelled: () => this.dropMarquee(),
+      escaped: () => this.clearGroup(),
       hasMenu: (event) => this.menuChoices(event).length > 0,
       menu: (event) => this.openMenu(event),
     });
     this.dock = floatingDock(this.el, "gedcom-fg");
+    this.groupEl = this.el.createDiv({ cls: "gedcom-fg-group" });
+    this.groupEl.toggle(false);
     this.live = this.el.createDiv({ cls: "gedcom-fg-live", attr: { "aria-live": "polite", role: "status" } });
     const controls = zoomControls(this.dock, "gedcom-fg", this.options.setIcon && ((element, icon) => this.options.setIcon?.(element, icon)), {
       out: () => this.zoomBy(1 / BUTTON_STEP),
@@ -421,6 +434,9 @@ export class GraphCanvas {
     this.layout = scene.layout;
     this.markSelectedIds();
     this.arm(null);
+    if ([...this.group].some((id) => !scene.layout.card.has(id))) {
+      this.setGroup(new Set([...this.group].filter((id) => scene.layout.card.has(id))));
+    }
     this.el.classList.toggle("is-movable", this.host.movable?.() === true);
     const built = buildItems(scene, this.doc, (card, far) =>
       cardShape(this.doc, card.placed, card.shown, far, {
@@ -428,6 +444,7 @@ export class GraphCanvas {
         armed: card.placed.id === this.armed,
         current: card.placed.id === this.current,
         selected: this.selectedIds.has(card.placed.id),
+        grouped: this.group.has(card.placed.id),
         measure: this.measureName,
       }),
     );
@@ -674,7 +691,7 @@ export class GraphCanvas {
   }
 
   private onControls(target: EventTarget | null): boolean {
-    return target instanceof Element && target.closest(".gedcom-fg-dock") !== null;
+    return target instanceof Element && target.closest(".gedcom-fg-dock, .gedcom-fg-group") !== null;
   }
 
   stepMatch(by: 1 | -1): string | null {
@@ -1093,6 +1110,97 @@ export class GraphCanvas {
     });
   }
 
+  /** The cards selected with a modifier or a marquee, apart from the selected record. */
+  grouping(): ReadonlySet<string> {
+    return this.group;
+  }
+
+  /** Empties the selection; whether there was one. */
+  clearGroup(): boolean {
+    if (this.group.size === 0) {
+      return false;
+    }
+    this.setGroup(new Set());
+    return true;
+  }
+
+  private setGroup(next: Set<string>): void {
+    this.group = next;
+    for (const [id, element] of this.cardOf) {
+      element.classList.toggle("is-grouped", next.has(id));
+    }
+    this.groupEl.empty();
+    if (next.size >= 2) {
+      this.groupEl.createSpan({ text: plural("fileGraph.selected", next.size) });
+      const clear = this.groupEl.createEl("button", { cls: "clickable-icon", attr: { type: "button", "aria-label": t("fileGraph.clearSelection") } });
+      clear.addEventListener("click", () => this.clearGroup());
+      putIcon(clear, "x", this.options.setIcon && ((element, icon) => this.options.setIcon?.(element, icon)));
+      this.groupEl.toggle(true);
+    } else {
+      this.groupEl.toggle(false);
+    }
+    this.host.grouped?.(next);
+  }
+
+  private modifiedPress(event: PointerEvent): "card" | "marquee" | null {
+    const target = event.target instanceof Element ? event.target : null;
+    if (!target || this.host.movable?.() !== true || this.onControls(target) || target.closest("[data-branch], [data-node]")) {
+      return null;
+    }
+    if (this.personAt(target) !== null) {
+      return "card";
+    }
+    return event.shiftKey ? "marquee" : null;
+  }
+
+  private toggleCard(event: { target: EventTarget | null }): void {
+    const id = this.personAt(event.target);
+    if (id === null) {
+      return;
+    }
+    const next = new Set(this.group);
+    if (!next.delete(id)) {
+      next.add(id);
+    }
+    this.setGroup(next);
+  }
+
+  private drawMarquee(from: Point, to: Point): void {
+    const box = this.el.getBoundingClientRect();
+    const element = (this.marqueeEl ??= this.el.createDiv({ cls: "gedcom-fg-marquee" }));
+    element.setCssProps({
+      left: `${Math.min(from[0], to[0]) - box.left}px`,
+      top: `${Math.min(from[1], to[1]) - box.top}px`,
+      width: `${Math.abs(from[0] - to[0])}px`,
+      height: `${Math.abs(from[1] - to[1])}px`,
+    });
+  }
+
+  private dropMarquee(): void {
+    this.marqueeEl?.remove();
+    this.marqueeEl = null;
+  }
+
+  private endMarquee(from: Point, to: Point): void {
+    this.dropMarquee();
+    const at = this.transform;
+    const layout = this.layout;
+    if (!at || !layout) {
+      return;
+    }
+    const box = this.el.getBoundingClientRect();
+    const graph = ([x, y]: Point): Point => [(x - box.left - at.x) / at.k, (y - box.top - at.y) / at.k];
+    const [a, b] = [graph(from), graph(to)];
+    const [left, right, top, bottom] = [Math.min(a[0], b[0]), Math.max(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[1], b[1])];
+    const next = new Set(this.group);
+    for (const card of layout.cards) {
+      if (card.x <= right && card.x + card.width >= left && card.y <= bottom && card.y + card.height >= top) {
+        next.add(card.id);
+      }
+    }
+    this.setGroup(next);
+  }
+
   /** Says what happened to a card, for a reader who cannot see it move. */
   announce(text: string): void {
     this.live.setText(text);
@@ -1129,11 +1237,13 @@ export class GraphCanvas {
     }
     this.dragged = { grab, from };
     const centre: Point = [from[0] + dx / k, from[1] + dy / k];
-    const card = grab.node ? undefined : this.layout?.card.get(grab.id);
-    const element = grab.node ? undefined : this.cardOf.get(grab.id);
-    if (card && element) {
-      element.setAttribute("transform", `translate(${card.x + dx / k},${card.y + dy / k})`);
-      element.classList.add("is-moving");
+    for (const id of grab.node ? [] : this.group.has(grab.id) ? this.group : [grab.id]) {
+      const card = this.layout?.card.get(id);
+      const element = this.cardOf.get(id);
+      if (card && element) {
+        element.setAttribute("transform", `translate(${card.x + dx / k},${card.y + dy / k})`);
+        element.classList.add("is-moving");
+      }
     }
     if (this.previewing) {
       this.previewing.grab = grab;
@@ -1252,6 +1362,7 @@ export class GraphCanvas {
       event.stopPropagation();
       return;
     }
+    this.clearGroup();
     const target = event.target instanceof Element ? event.target : null;
     // A click from the keyboard has no pointer, and is no touch whatever pointer came before it.
     const kind = keyboard

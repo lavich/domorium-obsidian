@@ -255,6 +255,7 @@ export class FileViews {
       }
       if (board instanceof FileGraphBoard) {
         board.cancelHover();
+        board.clearGroup();
       } else if (board instanceof FileTimelineBoard) {
         board.unlight();
       }

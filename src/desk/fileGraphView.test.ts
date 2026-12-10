@@ -1822,4 +1822,198 @@ describe("moving cards", () => {
 
     expect(host.arrange).not.toHaveBeenCalled();
   });
+
+  describe("several cards at once", () => {
+    const click = (xref: string, modifier: "shiftKey" | "metaKey" | "ctrlKey" | null = null, touch = false): void => {
+      const target = card(xref);
+      const init = { clientX: 300, clientY: 300, ...(modifier ? { [modifier]: true } : {}), ...(touch ? { pointerType: "touch" } : {}) };
+      pointer("pointerdown", target, init);
+      pointer("pointerup", target, init);
+      target?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1, ...(modifier ? { [modifier]: true } : {}) }));
+    };
+    const grouped = (): string[] => [...container.querySelectorAll(".is-grouped")].map((one) => one.getAttribute("data-p") ?? "").sort();
+    const count = (): string => container.querySelector(".gedcom-fg-group")?.textContent ?? "";
+    const arrangedFirst = (): void => {
+      open();
+      const k = drawn.view()?.k ?? 1;
+      drag(card("@I9@"), 40 * k, 0);
+      host.select.mockClear();
+      host.arrange.mockClear();
+    };
+    const places = (): Record<string, readonly [number, number]> =>
+      Object.fromEntries(["@I1@", "@I2@", "@I12@", "@I9@"].map((xref) => [xref, placed(xref) ?? [NaN, NaN]]));
+
+    it("adds a card on Shift and a click and another on Mod, selecting no record and saying how many", () => {
+      open();
+      click("@I2@", "shiftKey");
+      expect(grouped()).toEqual(["@I2@"]);
+      expect(count()).toBe("");
+      click("@I12@", "metaKey");
+
+      expect(grouped()).toEqual(["@I12@", "@I2@"]);
+      expect(count()).toContain("2 selected");
+      expect(host.select).not.toHaveBeenCalled();
+      click("@I12@", "ctrlKey");
+      expect(grouped()).toEqual(["@I2@"]);
+    });
+
+    it("marks them apart from the selected record", () => {
+      open();
+      drawn.select("@I1@", false);
+      click("@I2@", "shiftKey");
+
+      expect(person("@I1@")?.classList.contains("is-selected")).toBe(true);
+      expect(person("@I1@")?.classList.contains("is-grouped")).toBe(false);
+      expect(person("@I2@")?.classList.contains("is-selected")).toBe(false);
+      expect(person("@I2@")?.classList.contains("is-grouped")).toBe(true);
+    });
+
+    it("selects the cards a Shift drag across the background touches, without moving the graph", () => {
+      open();
+      const before = drawn.view();
+      const canvas = container.querySelector(".gedcom-fg-canvas");
+      pointer("pointerdown", canvas, { shiftKey: true, clientX: 0, clientY: 0 });
+      pointer("pointermove", canvas, { buttons: 1, clientX: 700, clientY: 450 });
+      expect(container.querySelector(".gedcom-fg-marquee")).not.toBeNull();
+      pointer("pointerup", canvas, { clientX: 1400, clientY: 900 });
+
+      expect(grouped().length).toBe(17);
+      expect(container.querySelector(".gedcom-fg-marquee")).toBeNull();
+      expect(drawn.view()).toEqual(before);
+    });
+
+    it("clears on a plain click, selecting that card's record, and on a click on the background", () => {
+      open();
+      click("@I2@", "shiftKey");
+      click("@I12@", "shiftKey");
+      click("@I9@");
+      expect(grouped()).toEqual([]);
+      expect(host.select).toHaveBeenCalledWith("@I9@");
+
+      click("@I2@", "shiftKey");
+      click("@I12@", "shiftKey");
+      const canvas = container.querySelector(".gedcom-fg-canvas");
+      pointer("pointerdown", canvas, { clientX: 5, clientY: 5 });
+      pointer("pointerup", canvas, { clientX: 5, clientY: 5 });
+      canvas?.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+      expect(grouped()).toEqual([]);
+    });
+
+    it("clears on Escape over the graph and by its control", () => {
+      open();
+      const canvas = container.querySelector(".gedcom-fg-canvas");
+      canvas?.dispatchEvent(new PointerEvent("pointerenter"));
+      click("@I2@", "shiftKey");
+      click("@I12@", "shiftKey");
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
+      expect(grouped()).toEqual([]);
+
+      click("@I2@", "shiftKey");
+      click("@I12@", "shiftKey");
+      container.querySelector<HTMLElement>(".gedcom-fg-group button")?.click();
+      expect(grouped()).toEqual([]);
+      expect(count()).toBe("");
+    });
+
+    it("clears on a turn, a branch and when the board is told the mode changed, and selects nothing in a branch or on a touch", () => {
+      open();
+      click("@I2@", "shiftKey");
+      click("@I12@", "shiftKey");
+      drawn.setDirection("LR", true);
+      expect(grouped()).toEqual([]);
+
+      click("@I2@", "shiftKey");
+      click("@I12@", "shiftKey");
+      drawn.clearGroup();
+      expect(grouped()).toEqual([]);
+
+      click("@I2@", "shiftKey", true);
+      expect(grouped()).toEqual([]);
+
+      click("@I2@", "shiftKey");
+      click("@I12@", "shiftKey");
+      drawn.show(fileTimelineOf(indexOf(tab.text)), { scope: { focus: "@I12@" }, direction: "LR" });
+      expect(grouped()).toEqual([]);
+      click("@I12@", "shiftKey");
+      expect(grouped()).toEqual([]);
+    });
+
+    it("moves all by one offset, keeping their distances exactly and every other card where it stood, in one call that writes only their lines", () => {
+      arrangedFirst();
+      click("@I2@", "shiftKey");
+      click("@I12@", "shiftKey");
+      click("@I9@", "shiftKey");
+      const before = places();
+      const text = tab.text;
+      const others = screens();
+      const k = drawn.view()?.k ?? 1;
+      drag(card("@I12@"), 160 * k * 2, 80 * k);
+
+      const after = places();
+      expect(host.arrange).toHaveBeenCalledOnce();
+      for (const xref of ["@I2@", "@I12@", "@I9@"]) {
+        expect(after[xref]?.[0], xref).toBeCloseTo((before[xref]?.[0] ?? 0) + 2, 6);
+        expect(after[xref]?.[1], xref).toBeCloseTo((before[xref]?.[1] ?? 0) + 0.5, 6);
+      }
+      expect(after["@I1@"]).toEqual(before["@I1@"]);
+      const changed = tab.text.split("\n").filter((line, at) => line !== text.split("\n")[at]);
+      expect(changed).toHaveLength(3);
+      expect(container.querySelector(".gedcom-fg-live")?.textContent).toBe("3 cards moved");
+      stay(others, ["@I2@", "@I12@", "@I9@"]);
+      expect(grouped()).toEqual(["@I12@", "@I2@", "@I9@"]);
+    });
+
+    it("lets a node with a place of its own follow when all its spouses are selected, and not otherwise", () => {
+      open();
+      const k = drawn.view()?.k ?? 1;
+      drag(node("@F3@"), 0, 60 * k);
+      const record = (): ReadonlyMap<string, readonly [number, number]> => readArrangement(new GedcomLanguageService(tab.text).getDocumentSymbols())?.nodes ?? new Map();
+      const was = record().get("@F3@") ?? [NaN, NaN];
+      click("@I12@", "shiftKey");
+      click("@I2@", "shiftKey");
+      drag(card("@I2@"), 160 * k, 0);
+      expect(record().get("@F3@")).toEqual(was);
+
+      click("@I1@", "shiftKey");
+      drag(card("@I2@"), 160 * k, 0);
+      expect(record().get("@F3@")?.[0]).toBeCloseTo(was[0] + 1, 6);
+      expect(record().get("@F3@")?.[1]).toBeCloseTo(was[1], 6);
+    });
+
+    it("puts every card back on Escape before the release, writing nothing", () => {
+      arrangedFirst();
+      click("@I2@", "shiftKey");
+      click("@I12@", "shiftKey");
+      const before = screens();
+      drag(card("@I12@"), 200, 0, false);
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, key: "Escape" }));
+      pointer("pointerup", card("@I12@"), { clientX: 700, clientY: 400 });
+
+      expect(host.arrange).not.toHaveBeenCalled();
+      stay(before, []);
+      expect(container.querySelector(".is-moving")).toBeNull();
+    });
+
+    it("moves every selected card by the arrow keys, written once, and says how many", () => {
+      vi.useFakeTimers();
+      arrangedFirst();
+      click("@I2@", "shiftKey");
+      click("@I12@", "shiftKey");
+      const before = places();
+      const target = card("@I12@");
+      target?.focus();
+      for (let at = 0; at < 3; at += 1) {
+        key(target, "ArrowRight");
+      }
+      vi.advanceTimersByTime(800);
+
+      expect(host.arrange).toHaveBeenCalledOnce();
+      const after = places();
+      expect(after["@I12@"]?.[0]).toBeCloseTo((before["@I12@"]?.[0] ?? 0) + 0.3, 6);
+      expect(after["@I2@"]?.[0]).toBeCloseTo((before["@I2@"]?.[0] ?? 0) + 0.3, 6);
+      expect(after["@I9@"]).toEqual(before["@I9@"]);
+      expect(container.querySelector(".gedcom-fg-live")?.textContent).toBe("2 cards moved");
+    });
+  });
 });
+

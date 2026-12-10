@@ -334,6 +334,17 @@ describe("writing the record", () => {
     expect(text).toContain(["1 _CARD @I1@", "2 _POS 2 2", "1 _CARD @I2@", "2 _POS 3 3", "1 _NAME Mother's side"].join("\n"));
   });
 
+  it("writes the moves of several cards as one edit that changes only their _POS lines, nodes included", () => {
+    const base = file(HEAD551, RECORD);
+    const edit = arrangementEdit(base, 1, read(base), places({ "@I1@": [4.3, -1.5], "@I2@": [1, 0] }, { "@F1@": [2.5, 0.5] }));
+    const tab = new TextTab(base);
+
+    expect(tab.apply(edit)).toBe(true);
+    const was = base.split("\n");
+    const changed = tab.text.split("\n").filter((line, at) => line !== was[at]);
+    expect([...changed].sort()).toEqual(["2 _POS 1 0", "2 _POS 2.5 0.5", "2 _POS 4.3 -1.5"]);
+  });
+
   it("keeps a line under a card where it stands, through two moves that change only the two _POS lines", () => {
     const base = file(HEAD551, ["0 @DMR_LAYOUT@ _DMR_LAYOUT", "1 _VERS 1", "1 _CARD @I1@", "2 _POS 1 1", "2 _COLR #c33", "1 _CARD @I2@", "2 _POS 2 2", "1 _NAME Mother's side"]);
     const moved = write(write(base, places({ "@I1@": [1.5, 1], "@I2@": [2, 2] })), places({ "@I1@": [1.5, 1], "@I2@": [2, 2.5] }));

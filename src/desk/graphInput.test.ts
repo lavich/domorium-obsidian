@@ -8,7 +8,7 @@ let el: HTMLElement;
 let card: HTMLElement;
 let view: { x: number; y: number; k: number };
 let grabbing: Grab | null;
-let fn: Record<"apply" | "dragged" | "dropped" | "cancelled" | "menu" | "hasMenu" | "grab", ReturnType<typeof vi.fn>>;
+let fn: Record<"apply" | "dragged" | "dropped" | "cancelled" | "menu" | "hasMenu" | "grab" | "modified" | "toggled" | "marquee" | "marqueed" | "marqueeCancelled" | "escaped", ReturnType<typeof vi.fn>>;
 let input: GraphInput;
 
 const pointer = (type: string, target: Element, init: PointerEventInit = {}): void => {
@@ -38,6 +38,12 @@ beforeEach(() => {
     cancelled: vi.fn(),
     menu: vi.fn(),
     hasMenu: vi.fn(() => true),
+    modified: vi.fn(() => null),
+    toggled: vi.fn(),
+    marquee: vi.fn(),
+    marqueed: vi.fn(),
+    marqueeCancelled: vi.fn(),
+    escaped: vi.fn(() => false),
     grab: vi.fn((event: PointerEvent) => (event.target === card ? grabbing : null)),
   };
   const host: GraphInputHost = {
@@ -57,6 +63,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  input.dispose();
   vi.useRealTimers();
 });
 
@@ -209,6 +216,88 @@ describe("Space and Escape and letting go", () => {
 
     expect(el.classList.contains("is-space")).toBe(false);
     expect(fn.apply).not.toHaveBeenCalled();
+  });
+});
+
+describe("selecting several cards", () => {
+  const press = (target: Element, init: PointerEventInit = {}): void => pointer("pointerdown", target, { clientX: 10, clientY: 10, shiftKey: true, ...init });
+
+  it("toggles a card on a modifier click, and moves nothing and pans nothing", () => {
+    fn.modified.mockReturnValue("card");
+    press(card);
+    pointer("pointerup", card, { clientX: 10, clientY: 10 });
+
+    expect(fn.toggled).toHaveBeenCalledWith({ target: card });
+    expect(fn.grab).not.toHaveBeenCalled();
+    expect(fn.apply).not.toHaveBeenCalled();
+    expect(input.swallows()).toBe(true);
+  });
+
+  it("toggles on Mod as it does on Shift", () => {
+    fn.modified.mockReturnValue("card");
+    press(card, { shiftKey: false, metaKey: true });
+    pointer("pointerup", card, { clientX: 10, clientY: 10 });
+    press(card, { shiftKey: false, ctrlKey: true });
+    pointer("pointerup", card, { clientX: 10, clientY: 10 });
+
+    expect(fn.toggled).toHaveBeenCalledTimes(2);
+  });
+
+  it("does not toggle a card that a modifier drag moved over", () => {
+    fn.modified.mockReturnValue("card");
+    press(card);
+    pointer("pointermove", card, { clientX: 80, clientY: 10 });
+    pointer("pointerup", card, { clientX: 80, clientY: 10 });
+
+    expect(fn.toggled).not.toHaveBeenCalled();
+    expect(fn.apply).not.toHaveBeenCalled();
+  });
+
+  it("draws a marquee on a Shift drag from the background and hands it over on release", () => {
+    fn.modified.mockReturnValue("marquee");
+    press(el);
+    pointer("pointermove", el, { clientX: 60, clientY: 50 });
+    expect(fn.marquee).toHaveBeenLastCalledWith([10, 10], [60, 50]);
+    pointer("pointerup", el, { clientX: 70, clientY: 60 });
+
+    expect(fn.marqueed).toHaveBeenCalledWith([10, 10], [70, 60]);
+    expect(fn.apply).not.toHaveBeenCalled();
+    expect(input.swallows()).toBe(true);
+  });
+
+  it("leaves the selection as it was where Escape comes in the middle of a marquee", () => {
+    fn.modified.mockReturnValue("marquee");
+    press(el);
+    pointer("pointermove", el, { clientX: 60, clientY: 50 });
+    keys("keydown", "Escape");
+    pointer("pointerup", el, { clientX: 70, clientY: 60 });
+
+    expect(fn.marqueeCancelled).toHaveBeenCalledOnce();
+    expect(fn.marqueed).not.toHaveBeenCalled();
+  });
+
+  it("selects nothing on a touch, even with a modifier", () => {
+    fn.modified.mockReturnValue("card");
+    press(card, { pointerType: "touch" });
+    pointer("pointerup", card, { clientX: 10, clientY: 10, pointerType: "touch" });
+
+    expect(fn.modified).not.toHaveBeenCalled();
+    expect(fn.toggled).not.toHaveBeenCalled();
+  });
+
+  it("pans on a modifier press where nothing is selected this way", () => {
+    press(el);
+    pointer("pointermove", el, { clientX: 50, clientY: 10 });
+
+    expect(fn.apply).toHaveBeenLastCalledWith({ x: 40, y: 0, k: 1 });
+  });
+
+  it("clears the selection on Escape over the graph, when nothing is being moved", () => {
+    el.dispatchEvent(new PointerEvent("pointerenter"));
+    fn.escaped.mockReturnValue(true);
+    keys("keydown", "Escape");
+
+    expect(fn.escaped).toHaveBeenCalledOnce();
   });
 });
 

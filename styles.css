@@ -1922,6 +1922,34 @@ button.gedcom-fg-pop-open {
   stroke-width: 2;
 }
 
+.gedcom-fg-person.is-grouped .gedcom-fg-card-bg {
+  stroke: var(--interactive-accent);
+  stroke-width: 3;
+  stroke-dasharray: 7 4;
+}
+
+.gedcom-fg-marquee {
+  position: absolute;
+  pointer-events: none;
+  border: 1px dashed var(--interactive-accent);
+  background: color-mix(in srgb, var(--interactive-accent) 12%, transparent);
+}
+
+.gedcom-fg-group {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  background: var(--background-primary);
+  box-shadow: var(--shadow-s);
+  font-size: var(--font-ui-small);
+}
+
 .gedcom-fg-person.is-selected .gedcom-fg-card-bg {
   stroke: var(--text-normal);
   stroke-width: 3;

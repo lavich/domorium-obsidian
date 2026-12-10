@@ -31,6 +31,17 @@ export interface GraphInputHost {
   dragged(grab: Grab, dx: number, dy: number): void;
   dropped(grab: Grab, dx: number, dy: number): void;
   cancelled(grab: Grab): void;
+  /** What a press with Shift or Mod held selects instead of moving the graph: a card by a click, or cards by a marquee; null where nothing is selected this way. */
+  modified(event: PointerEvent): "card" | "marquee" | null;
+  /** A modifier click on a card. */
+  toggled(event: { target: EventTarget | null }): void;
+  /** The marquee runs between two client points, and is drawn. */
+  marquee(from: Point, to: Point): void;
+  /** The marquee was let go: the cards it touches join the selection. */
+  marqueed(from: Point, to: Point): void;
+  marqueeCancelled(): void;
+  /** Escape with nothing being dragged; whether it cleared a selection. */
+  escaped(): boolean;
   /** Whether a secondary click, or a press held without moving, has a menu to open there. */
   hasMenu(event: { target: EventTarget | null }): boolean;
   /** A secondary click, or a press held without moving and then lifted, at this point. */
@@ -43,6 +54,7 @@ export class GraphInput {
   private readonly down = new Map<number, { x: number; y: number }>();
   private drag: { id: number; x: number; y: number; vx: number; vy: number; moving: boolean } | null = null;
   private card: { id: number; grab: Grab; x: number; y: number; moving: boolean; dx: number; dy: number } | null = null;
+  private modal: { id: number; kind: "card" | "marquee"; x: number; y: number; moving: boolean; target: EventTarget | null } | null = null;
   private press: number | null = null;
   private pendingMenu: { clientX: number; clientY: number; target: EventTarget | null } | null = null;
   private abort: AbortController | null = null;
@@ -144,6 +156,17 @@ export class GraphInput {
       this.cancelCard();
       return;
     }
+    if (event.key === "Escape" && down && this.modal?.kind === "marquee" && this.modal.moving) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.modal = null;
+      this.swallow = true;
+      this.host.marqueeCancelled();
+      return;
+    }
+    if (event.key === "Escape" && down && this.over && this.host.escaped()) {
+      return;
+    }
     if (event.key !== " ") {
       return;
     }
@@ -191,6 +214,20 @@ export class GraphInput {
         this.openAfterClick(menu);
       }
     }
+    const modal = this.modal;
+    if (modal && modal.id === event.pointerId) {
+      this.modal = null;
+      this.swallow = true;
+      if (cancelled) {
+        if (modal.kind === "marquee") {
+          this.host.marqueeCancelled();
+        }
+      } else if (modal.kind === "marquee" && modal.moving) {
+        this.host.marqueed([modal.x, modal.y], [event.clientX, event.clientY]);
+      } else if (modal.kind === "card" && !modal.moving) {
+        this.host.toggled({ target: modal.target });
+      }
+    }
     const card = this.card;
     if (card && card.id === event.pointerId) {
       this.card = null;
@@ -236,6 +273,10 @@ export class GraphInput {
       if (this.card?.moving) {
         this.cancelCard();
       }
+      if (this.modal?.kind === "marquee") {
+        this.host.marqueeCancelled();
+      }
+      this.modal = null;
       this.card = null;
       this.clearPress();
       if (one && other) {
@@ -246,6 +287,12 @@ export class GraphInput {
       return;
     }
     if (this.down.size === 1) {
+      const modified = event.button === 0 && event.pointerType !== "touch" && !this.space && (event.shiftKey || event.metaKey || event.ctrlKey);
+      const kind = modified ? this.host.modified(event) : null;
+      if (kind) {
+        this.modal = { id: event.pointerId, kind, x: event.clientX, y: event.clientY, moving: false, target: event.target };
+        return;
+      }
       const pans = event.button === 1 || this.space;
       const grab = pans ? null : this.host.grab(event);
       if (grab) {
@@ -280,6 +327,17 @@ export class GraphInput {
     }
     if (this.pinch && this.down.size >= 2) {
       this.pinchMoved();
+      return;
+    }
+    const modal = this.modal;
+    if (modal && modal.id === event.pointerId) {
+      if (!modal.moving && Math.hypot(event.clientX - modal.x, event.clientY - modal.y) >= DRAG) {
+        modal.moving = true;
+        this.host.hideTip();
+      }
+      if (modal.moving && modal.kind === "marquee") {
+        this.host.marquee([modal.x, modal.y], [event.clientX, event.clientY]);
+      }
       return;
     }
     const card = this.card;
