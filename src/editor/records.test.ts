@@ -50,6 +50,14 @@ describe("the records a file offers to jump to", () => {
     expect(family.identifier).toBe("@F1@");
   });
 
+  it("leaves the layout record out, and keeps it only where asked, to tell where a record ends", () => {
+    const text = SAMPLE.replace("0 TRLR", "0 @DMR_LAYOUT@ _DMR_LAYOUT\n1 _VERS 1\n0 TRLR");
+    const symbols = new GedcomLanguageService(text).getDocumentSymbols();
+
+    expect(recordEntries(symbols).map((record) => record.tag)).toEqual(["HEAD", "INDI", "FAM", "SOUR", "TRLR"]);
+    expect(recordEntries(symbols, true).map((record) => record.tag)).toContain("_DMR_LAYOUT");
+  });
+
   it("is empty for a file with nothing in it", () => {
     expect(records("")).toEqual([]);
   });

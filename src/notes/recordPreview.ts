@@ -1,5 +1,6 @@
 import { GedcomLanguageService } from "@domorium/language-service";
 
+import { LAYOUT_TAG } from "../desk/arrangement";
 import { xrefFromSubpath } from "../vault/protocolLink";
 import { indentedRuns, tokenRuns, type BlockRun } from "./gedcomBlock";
 
@@ -32,7 +33,7 @@ export function recordPreview(
   }
   const record = service
     .getDocumentSymbols()
-    .find((symbol) => symbol.detail === xref);
+    .find((symbol) => symbol.detail === xref && symbol.name !== LAYOUT_TAG);
   if (!record) {
     return { kind: "missing", xref };
   }

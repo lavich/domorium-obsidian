@@ -1,5 +1,7 @@
 import type { DocumentSymbol, Position } from "@domorium/language-service";
 
+import { LAYOUT_TAG } from "../desk/arrangement";
+
 export interface GedcomRecord {
   tag: string;
   identifier?: string;
@@ -7,13 +9,16 @@ export interface GedcomRecord {
   start: Position;
 }
 
-export function recordEntries(symbols: DocumentSymbol[]): GedcomRecord[] {
-  return symbols.map((symbol) => ({
-    tag: symbol.name,
-    identifier: symbol.detail,
-    label: symbol.label,
-    start: symbol.range.start,
-  }));
+/** The records a reader can choose; `withLayout` keeps the plugin's own, which only tells where one record ends. */
+export function recordEntries(symbols: DocumentSymbol[], withLayout = false): GedcomRecord[] {
+  return symbols
+    .filter((symbol) => withLayout || symbol.name !== LAYOUT_TAG)
+    .map((symbol) => ({
+      tag: symbol.name,
+      identifier: symbol.detail,
+      label: symbol.label,
+      start: symbol.range.start,
+    }));
 }
 
 export function recordText(record: GedcomRecord): string {

@@ -74,3 +74,11 @@ describe("what a link to a record shows before it is followed", () => {
     expect(preview.kind === "record" && preview.truncated).toBe(false);
   });
 });
+
+describe("the layout record", () => {
+  it("has no preview", () => {
+    const text = FILE.replace("0 TRLR", "0 @DMR_LAYOUT@ _DMR_LAYOUT\n1 _VERS 1\n0 TRLR");
+
+    expect(recordPreview(text, "@DMR_LAYOUT@")).toEqual({ kind: "missing", xref: "@DMR_LAYOUT@" });
+  });
+});

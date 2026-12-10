@@ -64,6 +64,7 @@ import {
 } from "./editor/history";
 import { HistoryControls } from "./editor/historyControls";
 import { carryCursor } from "./editor/reload";
+import { LAYOUT_TAG } from "./desk/arrangement";
 import { recordEntries, type GedcomRecord } from "./editor/records";
 import { plural, t } from "./i18n";
 import { DESK_MODES, refreshesEditor, type GedcomSettings, type GraphDirection } from "./settingsData";
@@ -173,6 +174,7 @@ export class GedcomView extends TextFileView implements CardTab {
   private readonly announceEdit = debounce(() => this.editsSettled(), 300, true);
   private readonly followCursor = new CursorFollow(window, () => this.cursorSettled());
   private readonly recordsMemo = new RevisionMemo<GedcomRecord[]>();
+  private readonly boundariesMemo = new RevisionMemo<GedcomRecord[]>();
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -788,7 +790,11 @@ export class GedcomView extends TextFileView implements CardTab {
 
   private sourceRecordAtCursor(): GedcomRecord | undefined {
     const { doc, selection } = this.editor.state;
-    return recordAtLine(this.records(), doc.lineAt(selection.main.head).number - 1);
+    const boundaries = this.boundariesMemo.get(this.revision, () =>
+      recordEntries(this.language.update(doc).getDocumentSymbols(), true),
+    );
+    const found = recordAtLine(boundaries, doc.lineAt(selection.main.head).number - 1);
+    return found?.tag === LAYOUT_TAG ? undefined : found;
   }
 
   private setMode(mode: DeskMode, source: ModeSource = "program"): void {

@@ -524,3 +524,35 @@ describe("the records that point at a record", () => {
     expect(reads.mock.calls.length).toBe(walked);
   });
 });
+
+describe("the layout record", () => {
+  const record = [
+    "0 @DMR_LAYOUT@ _DMR_LAYOUT",
+    "1 _VERS 1",
+    "1 _CARD @I1@",
+    "2 _POS 1 2",
+    "1 _CARD @I2@",
+    "2 _POS 3 4",
+    "1 _FAM @F1@",
+    "2 _POS 2 1",
+    "0 TRLR",
+  ].join("\n");
+  const arranged = (): GenealogyIndex => indexOf(CURIE.replace("0 TRLR", record));
+
+  it("is read onto the index", () => {
+    expect(arranged().arrangement?.cards.get("@I1@")).toEqual([1, 2]);
+    expect(arranged().arrangement?.nodes.get("@F1@")).toEqual([2, 1]);
+    expect(curieIndex().arrangement).toBeNull();
+  });
+
+  it("leaves the other records, the counts and the lookups as the file without it has them", () => {
+    const plain = curieIndex();
+    const index = arranged();
+
+    expect(index.lists).toEqual(plain.lists);
+    for (const xref of ["@I1@", "@I2@", "@F1@", "@U1@", "@N1@"]) {
+      expect(index.linkedFrom(xref), xref).toBe(plain.linkedFrom(xref));
+    }
+    expect(index.record("@DMR_LAYOUT@")).toBeUndefined();
+  });
+});
