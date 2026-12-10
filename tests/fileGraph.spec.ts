@@ -823,7 +823,7 @@ test.describe("moving cards in the graph of a file", () => {
     expect(found.brightest).toBeLessThan(0.3);
   });
 
-  test("turns the arranged graph without writing, the picture turned and its distances kept", async ({ page }) => {
+  test("turns the arranged graph without writing, the picture turned, distances along a row kept and those across the generations widened by 208/160", async ({ page }) => {
     await mountGraph(page);
     const at = await centreOf(page, '[data-card="@I12@"] .gedcom-fg-card-bg');
     await dragFrom(page, at, { x: 200, y: 0 });
@@ -838,7 +838,7 @@ test.describe("moving cards in the graph of a file", () => {
     const turned = await offset();
 
     expect(await text(page)).toBe(written);
-    expect(Math.abs(turned.x - straight.y)).toBeLessThan(1);
+    expect(Math.abs(turned.x - (straight.y * 208) / 160)).toBeLessThan(1);
     expect(Math.abs(turned.y - straight.x)).toBeLessThan(1);
   });
 });
