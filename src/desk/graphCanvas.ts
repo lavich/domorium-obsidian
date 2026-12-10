@@ -2,7 +2,7 @@ import { plural, t } from "../i18n";
 import { GRAPH_DIRECTIONS } from "../settingsData";
 import { cardShape, nameMeasure, polyline, svg } from "./cardRender";
 import { DIRECTION_ICONS, floatingDock, HoverDelay, placeInside, prefersReducedMotion, putIcon, zoomControls, type MenuChoice } from "./dom";
-import { UNIT } from "./arrangement";
+import { screenUnits } from "./arrangement";
 import type { Direction, FileGraphLayout, GraphCard, GraphLine, GraphNode, Point } from "./fileGraph";
 import { beginMotion, MOVE, runMotion, type Motion } from "./graphMotion";
 import { GraphInput, type Grab } from "./graphInput";
@@ -1332,8 +1332,8 @@ export class GraphCanvas {
   }
 
   private nudge(event: KeyboardEvent, target: Element): void {
-    const step = event.shiftKey ? UNIT : UNIT / 10;
-    const by: Partial<Record<string, Point>> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+    const [across, down] = screenUnits(this.direction).map((unit) => (event.shiftKey ? unit : unit / 10));
+    const by: Partial<Record<string, Point>> = { ArrowLeft: [-(across ?? 0), 0], ArrowRight: [across ?? 0, 0], ArrowUp: [0, -(down ?? 0)], ArrowDown: [0, down ?? 0] };
     const move = by[event.key];
     if (!move || event.altKey || event.ctrlKey || event.metaKey || this.host.movable?.() !== true) {
       return;

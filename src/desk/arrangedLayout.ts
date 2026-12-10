@@ -1,4 +1,4 @@
-import { tenth, UNIT, type Place, type Places } from "./arrangement";
+import { rowUnit, tenth, UNIT, type Place, type Places } from "./arrangement";
 import { bottom, centreX, centreY, right, routeLines, type Box } from "./arrangedRoutes";
 import { orient, orientPoint } from "./familyLayout/direction";
 import {
@@ -314,6 +314,7 @@ export function arrangedLayout(
   only?: ReadonlySet<string>,
 ): FileGraphLayout {
   const g = geometryOf({ ...DEFAULT_OPTIONS, direction });
+  const row = rowUnit(direction);
   const upright = geometryOf({ ...DEFAULT_OPTIONS, direction: "TB" });
   const spots = placesOf(model, places, upright.across / UNIT, upright.along / UNIT);
   const cards: GraphCard[] = input.cards.flatMap((card) => {
@@ -323,7 +324,7 @@ export function arrangedLayout(
           id: card.id,
           row: card.row,
           x: place[0] * UNIT - g.across / 2,
-          y: place[1] * UNIT - g.along / 2,
+          y: place[1] * row - g.along / 2,
           width: g.across,
           height: g.along,
         }]
@@ -342,7 +343,7 @@ export function arrangedLayout(
     }
     const [left, farther] = one.x <= other.x ? [one, other] : [other, one];
     const set = places.nodes.get(family.id);
-    const at: Point = set ? [set[0] * UNIT, set[1] * UNIT] : between(left, farther);
+    const at: Point = set ? [set[0] * UNIT, set[1] * row] : between(left, farther);
     nodes.push({
       family: family.id,
       kind: "pair",

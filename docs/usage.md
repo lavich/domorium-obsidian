@@ -271,7 +271,8 @@ else moves; a `_FAM` is written only for a node you moved. `x` runs along the
 generations and `y` across them, both in one unit — a card and the gap to its
 neighbour — written to a tenth, from an origin the first move fixes at the
 centre of the card the graph was laid out around. The direction of the graph is
-not written. A program that draws cards of any size can draw the same
+not written; where the graph runs from left to right or from right to left, the `y` unit is drawn a
+card's width and the gap between generations long (208 px) so the generations stand as far apart as in the automatic layout, and the `x` unit stays 160 px. A program that draws cards of any size can draw the same
 arrangement by multiplying both numbers by one coefficient of its own; in a
 GEDCOM 7.0 file the tag is declared in `HEAD.SCHMA`. A person added to the file
 later stands beside their spouse or near their parents until you move a card.

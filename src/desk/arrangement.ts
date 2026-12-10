@@ -7,8 +7,21 @@ export const LAYOUT_URI = "https://domorium.com/gedcom/layout/v1";
 const KNOWN_VERSION = "1";
 const STEP = 10;
 
-/** One unit of a place, in pixels: a card across the generations and the gap to its neighbour, at the top-to-bottom drawing, in every direction. */
+/** One unit of `x`, in pixels, in every direction: a card along its row and the gap to its neighbour, as drawn from top to bottom. */
 export const UNIT = geometryOf({ ...DEFAULT_OPTIONS, direction: "TB" }).pitch;
+
+/**
+ * One unit of `y`, in pixels. From top to bottom and from bottom to top it is `UNIT`; turned sideways, where a card lies across the
+ * generations, it is a card's width and the gap the automatic layout leaves between generations.
+ */
+export function rowUnit(direction: Direction): number {
+  return direction === "LR" || direction === "RL" ? geometryOf({ ...DEFAULT_OPTIONS, direction }).long : UNIT;
+}
+
+/** What a tenth-of-a-unit step is in pixels along the screen's horizontal and vertical axes, as the graph is drawn in `direction`. */
+export function screenUnits(direction: Direction): [number, number] {
+  return direction === "LR" || direction === "RL" ? [rowUnit(direction), UNIT] : [UNIT, rowUnit(direction)];
+}
 
 /** Along the generations' rows, then across them, in units. */
 export type Place = readonly [number, number];
@@ -153,13 +166,13 @@ function unturn(direction: Direction, [x, y]: Point): Point {
 
 /** Where a place stands in a layout drawn in `direction` whose origin stands at `origin`. */
 export function pointOf(place: Place, origin: Point, direction: Direction): Point {
-  const [dx, dy] = turn(direction, [place[0] * UNIT, place[1] * UNIT]);
+  const [dx, dy] = turn(direction, [place[0] * UNIT, place[1] * rowUnit(direction)]);
   return [origin[0] + dx, origin[1] + dy];
 }
 
 export function placeOf(point: Point, origin: Point, direction: Direction): Place {
   const [x, y] = unturn(direction, [point[0] - origin[0], point[1] - origin[1]]);
-  return [x / UNIT, y / UNIT];
+  return [x / UNIT, y / rowUnit(direction)];
 }
 
 export function samePlaces(a: Places | null, b: Places | null): boolean {

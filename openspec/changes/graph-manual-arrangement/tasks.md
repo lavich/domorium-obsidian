@@ -48,7 +48,7 @@ This change archives after `undo-redo-everywhere`, which lets a move be undone o
 
 ## 9. Turned sideways
 
-- [ ] 9.1 In a graph drawn from left to right or from right to left, draw `y` with a unit of the card's width plus the automatic layout's row gap (208 px) and `x` with the top-to-bottom unit (160 px), in `placeOf`/`pointOf`, the arranged layout, the first-move freeze, the drag and snapping, the arrow keys, the origin shift and the preview. In `src/desk/arrangement.test.ts`, `src/desk/arrangedLayout.test.ts` and `tests/fileGraph.spec.ts`, expect a record turned LR and back byte for byte the same, at least 84 px between two generations' cards in LR and RL, distances along a row kept, a drop in LR written at the place it shows, and the TB/BT drawing unchanged. Verify with `npm run test` and `npm run test:browser`
+- [x] 9.1 In a graph drawn from left to right or from right to left, draw `y` with a unit of the card's width plus the automatic layout's row gap (208 px) and `x` with the top-to-bottom unit (160 px), in `placeOf`/`pointOf`, the arranged layout, the first-move freeze, the drag and snapping, the arrow keys, the origin shift and the preview. In `src/desk/arrangement.test.ts`, `src/desk/arrangedLayout.test.ts` and `tests/fileGraph.spec.ts`, expect a record turned LR and back byte for byte the same, at least 84 px between two generations' cards in LR and RL, distances along a row kept, a drop in LR written at the place it shows, and the TB/BT drawing unchanged. Verify with `npm run test` and `npm run test:browser`
 
 ## 7. Gate
 

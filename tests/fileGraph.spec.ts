@@ -731,6 +731,28 @@ test.describe("moving cards in the graph of a file", () => {
     expect(await text(page)).toContain("_DMR_LAYOUT");
   });
 
+  for (const direction of ["LR", "RL"] as const) {
+    test(`leaves at least the automatic layout's gap between generations in a graph drawn ${direction}, and writes a drop where it shows`, async ({ page }) => {
+      await mountGraph(page, { direction });
+      const k = await zoom(page);
+      const at = await centreOf(page, '[data-card="@I12@"] .gedcom-fg-card-bg');
+      await dragFrom(page, at, { x: 0, y: 40 });
+      await expect.poll(() => text(page)).toContain("_DMR_LAYOUT");
+      const [pierre, marie, irene] = await Promise.all(["@I2@", "@I1@", "@I12@"].map((xref) => body(page, xref).boundingBox()));
+      expect(Math.abs((irene?.x ?? 0) - (pierre?.x ?? 0)) - (pierre?.width ?? 0)).toBeGreaterThanOrEqual((84 - 10.4) * k - 1);
+      expect(Math.abs((marie?.x ?? 0) - (pierre?.x ?? 0))).toBeLessThan(1);
+
+      const before = await body(page, "@I12@").boundingBox();
+      await dragFrom(page, await centreOf(page, '[data-card="@I12@"] .gedcom-fg-card-bg'), { x: 208 * k, y: 0 });
+      const after = await body(page, "@I12@").boundingBox();
+      expect(Math.abs((after?.x ?? 0) - (before?.x ?? 0)) / k).toBeCloseTo(208, 0);
+      const written = await text(page);
+      await page.evaluate(() => window.graph.turn("TB"));
+      await page.waitForTimeout(700);
+      expect(await text(page)).toBe(written);
+    });
+  }
+
   test("pans with the middle button, from a card as well", async ({ page }) => {
     await mountGraph(page);
     const before = await body(page, "@I1@").boundingBox();

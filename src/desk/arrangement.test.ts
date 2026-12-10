@@ -12,6 +12,8 @@ import {
   renamedWith,
   renameEdits,
   resetEdit,
+  rowUnit,
+  screenUnits,
   snap,
   UNIT,
   type Arrangement,
@@ -182,26 +184,45 @@ describe("places and pixels", () => {
     expect(UNIT).toBe(160);
   });
 
-  it("puts 1 1 a unit along and a unit across from the origin, turned with the picture", () => {
+  it("puts 1 1 a unit along and a unit across from the origin, turned with the picture, a generation 208 apart where it runs sideways", () => {
     const expected: Record<Direction, [number, number]> = {
       TB: [260, 360],
       BT: [260, 40],
-      LR: [260, 360],
-      RL: [-60, 360],
+      LR: [308, 360],
+      RL: [-108, 360],
     };
     for (const direction of DIRECTIONS) {
       expect(pointOf([1, 1], origin, direction), direction).toEqual(expected[direction]);
     }
   });
 
-  it("turns without stretching", () => {
+  it("turns without stretching along a row, and with a generation a card's width and the automatic gap apart where it runs sideways", () => {
     for (const direction of DIRECTIONS) {
       const [ax, ay] = pointOf([1, 0], origin, direction);
       const [bx, by] = pointOf([0, 1], origin, direction);
 
       expect(Math.hypot(ax - origin[0], ay - origin[1]), direction).toBe(UNIT);
-      expect(Math.hypot(bx - origin[0], by - origin[1]), direction).toBe(UNIT);
+      expect(Math.hypot(bx - origin[0], by - origin[1]), direction).toBe(direction === "LR" || direction === "RL" ? 124 + 84 : UNIT);
+      expect(rowUnit(direction)).toBe(direction === "LR" || direction === "RL" ? 208 : UNIT);
     }
+  });
+
+  it("reads the same place from a card whichever way the graph is drawn", () => {
+    for (const place of [[3.3, -1.5], [0, 2], [-4, 0.5]] as const) {
+      for (const direction of DIRECTIONS) {
+        const [x, y] = placeOf(pointOf(place, [10, 20], direction), [10, 20], direction);
+
+        expect(x, direction).toBeCloseTo(place[0], 9);
+        expect(y, direction).toBeCloseTo(place[1], 9);
+      }
+    }
+  });
+
+  it("takes a tenth of a unit along the screen's axes from the direction", () => {
+    expect(screenUnits("TB")).toEqual([160, 160]);
+    expect(screenUnits("BT")).toEqual([160, 160]);
+    expect(screenUnits("LR")).toEqual([208, 160]);
+    expect(screenUnits("RL")).toEqual([208, 160]);
   });
 
   it("returns a place within a tenth of a pixel of a unit through the round trip", () => {

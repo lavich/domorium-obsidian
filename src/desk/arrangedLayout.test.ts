@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { tangled } from "../../tests/generated";
 import { indexOf } from "../testing/curie";
 import { arrangedLayout } from "./arrangedLayout";
-import { UNIT, placeOf, type Place, type Places } from "./arrangement";
+import { rowUnit, UNIT, placeOf, type Place, type Places } from "./arrangement";
 import type { Direction, FileGraphLayout, GraphCard, Point } from "./familyLayout/types";
 import { runLayout } from "./familyLayout/engine";
 import { graphInputOf } from "./fileGraph";
@@ -95,7 +95,7 @@ describe("the cards of an arranged file", () => {
       }
       const [a, b] = [centre(card(layout, "A")), centre(card(layout, "B"))];
 
-      expect(Math.hypot(a[0] - b[0], a[1] - b[1]), direction).toBeCloseTo(Math.hypot(3 + 1, 2.5) * UNIT, 6);
+      expect(Math.hypot(a[0] - b[0], a[1] - b[1]), direction).toBeCloseTo(Math.hypot(4 * UNIT, 2.5 * rowUnit(direction)), 6);
     }
   });
 
@@ -104,6 +104,32 @@ describe("the cards of an arranged file", () => {
 
     expect(centre(card(layout, "C"))[1]).toBe(centre(card(layout, "A"))[1]);
     expect(Math.abs(centre(card(layout, "C"))[0] - centre(card(layout, "A"))[0])).toBeLessThan(card(layout, "A").width);
+  });
+
+  it("stand at least the automatic layout's gap apart between two generations, in every direction", () => {
+    for (const direction of DIRECTIONS) {
+      const layout = arrange(FAMILY, places({ A: [0, 0], B: [1, 0], C: [0.5, 1], D: [1.5, 1] }), direction);
+      const [above, below] = [card(layout, "A"), card(layout, "C")];
+      const sideways = direction === "LR" || direction === "RL";
+      const gap = sideways
+        ? Math.abs(below.x - above.x) - above.width
+        : Math.abs(below.y - above.y) - above.height;
+
+      expect(gap, direction).toBeGreaterThanOrEqual(84 - 1e-6);
+    }
+  });
+
+  it("keep the distances along a row whichever way the graph runs", () => {
+    const along = (direction: Direction): number => {
+      const layout = arrange(FAMILY, places({ A: [0, 0], B: [3, 0], C: [0.5, 1], D: [1.5, 1] }), direction);
+      const [a, b] = [centre(card(layout, "A")), centre(card(layout, "B"))];
+
+      return Math.hypot(a[0] - b[0], a[1] - b[1]);
+    };
+
+    for (const direction of DIRECTIONS) {
+      expect(along(direction), direction).toBeCloseTo(3 * UNIT, 6);
+    }
   });
 
   it("are listed across the generations, then along them", () => {

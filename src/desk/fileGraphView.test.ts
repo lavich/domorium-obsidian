@@ -1529,6 +1529,66 @@ describe("moving cards", () => {
     expect(tab.text).toBe(written);
   });
 
+  it("draws a graph turned sideways with a generation a card and the gap apart, and writes a drop in it where it shows, the record unchanged by the turn", () => {
+    open(CURIE, "LR");
+    const k = drawn.view()?.k ?? 1;
+    drag(card("@I12@"), 0, 160 * k);
+    const second = placed("@I12@") ?? [NaN, NaN];
+    const first = placed("@I2@") ?? [NaN, NaN];
+    drag(card("@I12@"), 208 * k * 2, 160 * k);
+    const after = placed("@I12@") ?? [NaN, NaN];
+
+    expect(after[1] - second[1]).toBeCloseTo(2, 6);
+    expect(after[0] - second[0]).toBeCloseTo(1, 6);
+    const offset = (): [number, number] => {
+      const [a, b] = [screen("@I12@") ?? [NaN, NaN], screen("@I2@") ?? [NaN, NaN]];
+      return [(a[0] - b[0]) / (drawn.view()?.k ?? 1), (a[1] - b[1]) / (drawn.view()?.k ?? 1)];
+    };
+    const sideways = offset();
+    expect(sideways[0]).toBeCloseTo((after[1] - first[1]) * 208, 1);
+    expect(sideways[1]).toBeCloseTo((after[0] - first[0]) * 160, 1);
+
+    const written = tab.text;
+    drawn.setDirection("TB", true);
+    expect(tab.text).toBe(written);
+    const upright = offset();
+    expect(upright[0]).toBeCloseTo((after[0] - first[0]) * 160, 1);
+    expect(upright[1]).toBeCloseTo((after[1] - first[1]) * 160, 1);
+  });
+
+  it("keeps every other card within half a tenth of a unit of where an automatic graph turned sideways had it, when the first move freezes it", () => {
+    open(CURIE, "LR");
+    const before = screens();
+    const k = drawn.view()?.k ?? 1;
+    drag(card("@I12@"), 208 * k, 0);
+
+    for (const [xref, was] of before) {
+      const now = screen(xref);
+      if (now && xref !== "@I12@") {
+        expect(Math.abs(now[0] - was[0]), xref).toBeLessThan(10.4 * k + 0.01);
+        expect(Math.abs(now[1] - was[1]), xref).toBeLessThan(8 * k + 0.01);
+      }
+    }
+  });
+
+  it("moves a card by a tenth of the generation unit with the arrow keys along the screen's horizontal in a graph turned sideways", () => {
+    vi.useFakeTimers();
+    open(CURIE, "LR");
+    const k = drawn.view()?.k ?? 1;
+    drag(card("@I12@"), 0, 160 * k);
+    const before = placed("@I12@") ?? [NaN, NaN];
+    const target = card("@I12@");
+    target?.focus();
+    for (let at = 0; at < 10; at += 1) {
+      key(target, "ArrowRight");
+    }
+    vi.advanceTimersByTime(800);
+    const after = placed("@I12@") ?? [NaN, NaN];
+
+    expect(after[1] - before[1]).toBeCloseTo(1, 6);
+    expect(after[0]).toBeCloseTo(before[0], 6);
+  });
+
   it("moves a family's node on its own, writing a _FAM for it", () => {
     open();
     const before = screens();
