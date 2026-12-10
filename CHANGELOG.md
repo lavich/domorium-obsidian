@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.22.0
+
+- **Undo and redo in every mode.** A change made in the record card or typed in
+  Source is taken back by one undo wherever you are: **Undo** and **Redo** stand in
+  the tab's header at the left of the mode buttons, on a phone too, and Mod+Z and
+  Mod+Shift+Z (Ctrl+Y as well on Windows and Linux) work in Graph, Timeline and List
+  and in the record card. While a card field holds something typed and not yet
+  written, the keys undo the typing in that field. The commands **Undo the last
+  change to the file** and **Redo the last change to the file** do the same.
+- **Only your changes are undone.** A change taken in from disk — saved by another
+  tab, synced, edited elsewhere — and the paths rewritten after a medium is renamed
+  are no longer steps of the history; before, an undo in Source after a reload could
+  bring the old text back over it. Changing a setting no longer empties the history.
+
 ## 1.21.1
 
 - **The plugin is named Domorium** in the community plugin list, the command
