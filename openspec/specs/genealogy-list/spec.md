@@ -922,13 +922,17 @@ SHALL take two lines: the name with the count at its end, and the address beneat
 The **Other** kind SHALL list, first, the header of the file, named *File header*, and then,
 in the order the file writes them, every record the file declares with an identifier that
 no other kind lists — a submitter, a 5.5.1 submission record, a record of the file's own
-such as `0 @X1@ _PLAN`. The trailer of the file and any record without an identifier other
-than the header SHALL NOT be listed. Its columns SHALL be **Kind**, the record's kind in the
+such as `0 @X1@ _PLAN`. The trailer of the file, a layout record (`_DMR_LAYOUT`) and any
+record without an identifier other than the header SHALL NOT be listed. Its columns SHALL be **Kind**, the record's kind in the
 reader's language where the plugin names it — *Header*, *Submitter*, *Submission* among them —
 and its tag as written otherwise; **Name**, the record's name as the card names it; and
 **Linked from**, how many records point at it, left blank on the header's row, which nothing
 can point at. The count above the rows SHALL be of records, the header included. Choosing a row SHALL select the record and show its card. On a phone a
 row SHALL take two lines: the name with the count at its end, and the kind beneath.
+
+#### Scenario: An arranged file
+- **WHEN** a file with a header, two records of its own and a layout record is shown in the list, Other chosen
+- **THEN** the list shows the header and the two records, and its count reads `3 records`
 
 #### Scenario: The header and a submitter
 - **WHEN** the list shows the other records of `curie.ged`

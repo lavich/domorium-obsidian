@@ -853,9 +853,11 @@ record, and SHALL NOT be done for the records nobody asked for.
 The model SHALL list, for a document, its multimedia records, its shared notes (a 7.0
 `SNOTE` record and a 5.5.1 `NOTE` record), its repositories, and its other records — the
 header first, under the id `header:`, then every record with an identifier that is not a
-person, a family, a source, a multimedia record, a shared note or a repository — each in the
+person, a family, a source, a multimedia record, a shared note, a repository or a layout
+record (`_DMR_LAYOUT`, as `genealogy-graph-arrangement` says) — each in the
 order the document writes them. A record without an identifier SHALL NOT be listed, except
-the header; the trailer SHALL NOT be listed. The model SHALL answer, for the id `header:`, the
+the header; the trailer SHALL NOT be listed. A layout record SHALL be in no list, SHALL
+answer no lines by its identifier, and SHALL be counted as pointing at no record. The model SHALL answer, for the id `header:`, the
 header's lines whole, as it answers the lines of a record by its identifier. The lines of a
 record of the file's own SHALL carry the value its opening line writes after its tag, read
 during the same pass from the language service's description of that line, since the
@@ -890,6 +892,10 @@ that revision.
 #### Scenario: The value of a record of the file's own
 - **WHEN** a 7.0 document declares `0 @P1@ _PLAN Custom value`
 - **THEN** the lines of `@P1@` carry `Custom value` as the value of their opening line
+
+#### Scenario: A layout record
+- **WHEN** a document has a header, one submitter, a layout record and a trailer
+- **THEN** its other records are the header and the submitter, and the lines of `@DMR_LAYOUT@` are answered as those of no record
 
 #### Scenario: Paid once
 - **WHEN** the list asks for the counts of 1478 notes of one revision
