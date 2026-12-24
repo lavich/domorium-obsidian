@@ -53,7 +53,7 @@ describe("writing a link", () => {
     const url = new URL(gedcomLinkUrl("Family", "tree.ged", "@I47@"));
 
     expect(
-      parseGedcomLink(Object.fromEntries(url.searchParams) as Record<string, string>),
+      parseGedcomLink(Object.fromEntries(url.searchParams)),
     ).toEqual({ file: "tree.ged", xref: "@I47@" });
   });
 });
