@@ -6,11 +6,12 @@ updates:
       interval: weekly
     open-pull-requests-limit: 5
     groups:
-      codemirror:
+      minor-and-patch:
+        update-types:
+          - minor
+          - patch
         patterns:
-          - "@codemirror/*"
-          - "@lezer/*"
-          - "obsidian"
+          - "*"
     ignore:
       # obsidian pins @codemirror/* peers to exact versions, so independent
       # bumps break `npm ci` with ERESOLVE. They come in with obsidian itself.
