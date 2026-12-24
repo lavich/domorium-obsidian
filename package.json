@@ -26,7 +26,7 @@
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.43.13",
     "@domorium/codemirror": "^2.3.1",
-    "@domorium/language-service": "^2.4.0",
+    "@domorium/language-service": "^2.4.1",
     "@lezer/highlight": "^1.2.5"
   },
   "overrides": {
@@ -43,8 +43,8 @@
     "happy-dom": "^21.0.4",
     "obsidian": "1.16.0",
     "typescript": "^6.0.3",
-    "typescript-eslint": "^8.74.0",
-    "vite": "^8.4.1",
+    "typescript-eslint": "^8.76.0",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }
